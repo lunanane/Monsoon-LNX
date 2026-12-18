@@ -1,0 +1,28 @@
+# Monsoon-LNX firmware. Build from the repo root:
+#   make -f monsoon/makefile TOOLCHAIN_PATH=<gcc-arm-none-eabi-10.3>/ [PROJECT_CONFIGURATION=...]
+#   make -f monsoon/makefile wav    (the audio update, needs python 3 + numpy)
+
+F_CRYSTAL      = 8000000L
+F_CPU          = 168000000L
+SYSCLOCK       = SYSCLK_FREQ_168MHz
+FAMILY         = f4xx
+
+APPLICATION_LARGE = TRUE
+BOOTLOADER        = clouds_bootloader
+
+UPLOAD_COMMAND  = upload_combo_jtag_erase_first
+
+TARGET         = monsoon
+PACKAGES       = monsoon \
+		monsoon/dsp \
+		monsoon/dsp/voices \
+		clouds/drivers \
+		stmlib/dsp \
+		stmlib/utils \
+		stmlib/system
+
+
+include stmlib/makefile.inc
+
+wav:  $(TARGET_BIN)
+	python tools/qpsk_encode.py $(TARGET_BIN) $(BUILD_DIR)$(TARGET).wav

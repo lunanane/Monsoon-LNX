@@ -1,11 +1,11 @@
-# Monsoon-LNX: design proposal (draft 1, 2026-12-18)
+# Monsoon-LNX: design (as built, 2026-12-18)
 
 This is a rebuild of the Jak Plugg Monsoon firmware, a 12HP Clouds variant, as a **stereo synth voice** with
 selectable voices. The voice has a two-point AD envelope with curves, filter, sub, noise and glide, mixes in the
 two audio inputs, has a delay and a reverb on sends, and keeps presets the way MicroBraids-LNX does.
 
-Status: proposal. Nothing here is built yet. The baseline (stock Monsoon Parasites) builds with our toolchain;
-see the end of this document.
+Status: **built, not yet tried on hardware.** The firmware links (112 KB) and every voice renders through the
+whole engine in the host test. Building and installing are in section 5.
 
 ## 1. The hardware: verified facts
 
@@ -48,8 +48,8 @@ Why that route:
 - WET CV is the only CV with its own ADC channel that is not one of the faders. The firmware already reads it
   separately from the WET knob.
 
-Without the mod, the firmware still runs: a setting `RESO = WET CV / FREEZE+TUNE` puts resonance on the
-FREEZE layer instead.
+Without the mod, the firmware still runs: calibration (3.6) sees that IN LEVEL does not move the WET CV
+channel and puts resonance on FREEZE + TUNE instead.
 
 ## 2. Signal path
 
@@ -57,8 +57,8 @@ FREEZE layer instead.
             V/OCT + transpose + glide
                      |
    VOICE (stereo, selectable) --+
-   SUB (sine/square -1 oct) ----+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
-   NOISE (white/pink) ----------+      ^ cutoff + env*depth   ^ amp env     |
+   SUB (sine -1 oct) ----+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
+   NOISE (white) ----------+      ^ cutoff + env*depth   ^ amp env     |
    IN L / IN R (fixed gain) ----+                                           +--> DELAY send (SIZE)  --+
                                                                             +--> REVERB send (TEX) ---+--> OUT L/R
 ```
@@ -74,162 +74,162 @@ FREEZE layer instead.
 - **End of the chain:** a soft limiter (Model:Samples / Tracker CE style), because voice + inputs + two
   returns can exceed full scale.
 
-### RAM and CPU budget (first estimate)
+### RAM and CPU (as built)
 
 | Item | Size |
 |---|---|
-| Stock Monsoon (granular buffers) | 195 KB `bss`, i.e. all of SRAM + CCM, almost all of it granular; we drop it |
-| Delay, stereo, 16 bit, 0.6 s at 48 kHz | 57.6 KB (at 32 kHz the same RAM gives 0.9 s) |
-| Reverb, Clouds FxEngine type (16K x 16 bit), runs on this hardware already | 32 KB |
-| Voice state, tables in flash | a few KB (Plinky wavetables are 35 KB of **flash**, not RAM) |
-| Total | about 95 KB of the 128 KB SRAM; the state goes in CCM |
+| Firmware (flash) | 112 KB of the 992 KB application area; the Plinky wavetables are 35 KB of it |
+| Delay, stereo ping-pong, 16 bit, 0.5 s at 48 kHz | 94 KB SRAM |
+| Reverb, Clouds FxEngine, 16K x 16 bit | 32 KB in CCM |
+| Everything else (voices, filter, envelopes, UI) | about 10 KB SRAM |
 
-- **Sample rate:** I propose **48 kHz** for the voice (cleaner highs, less aliasing). At a 32-sample block that
-  leaves about 3,500 cycles per sample. If the profile says no, we fall back to 32 kHz.
-- **Profile build:** a build that shows the CPU load on the 4 LEDs (as the MicroBraids-LNX `-profile` builds do
-  on the display).
-- **Reverb choice:** the Plinky reverb (Tracker CE) runs from SDRAM there. Here it must fit about 32 KB, so the
-  first reverb is **Oliverb**, the Parasites reverb already in this tree (`clouds/dsp/fx/oliverb.h`: FxEngine, 16K x 16 bit = 32 KB, proven on this hardware, with pitch-shifted feedback and modulated decay). The stock Clouds reverb (12 bit) is the fallback. A Plinky-style tank goes in once the
-  budget is known.
+- **Sample rate:** 48 kHz. Codec blocks of 24 frames, cut into two sub-blocks of 12, so the envelope code from
+  MicroBraids-LNX runs at exactly 4 kHz as it was written for.
+- **Reverb:** the **Clouds reverb** (FxEngine, 4 allpass diffusers + 2 delay loops). Oliverb (Parasites) was
+  tried first: on the host bench it costs 5.6 µs per block against 1.3 µs for the Clouds reverb, which is too
+  much at 48 kHz on top of a voice. A one-pole low cut on the reverb input (REVERB TONE, the Plinky / Tracker
+  idea) keeps the tank from booming.
+- **CPU:** the whole engine costs 3.3–4.2 µs per block on the host (Supersaw and Strings are the heaviest).
+  The real number comes from the **profile build** (below); the estimate is 30–45 % of the M4.
 
-## 3. Controls
+## 3. Controls (as built)
 
-### 3.1 Default layer (PLAY), as you described
+Conventions:
+- **PLAY values use pickup.** After a layer, a preset load or a voice change, a PLAY control only takes over
+  again once it crosses its stored value (or sits within 2 % of it). Nothing jumps.
+- **Shift layers edit relatively.** Hold DISP or FREEZE and move a control: the parameter moves by as much as
+  the control moves, from where it was. Only controls moved by more than 3 % edit, so ADC noise on the others
+  changes nothing.
+- While DISP or FREEZE is held, the PLAY parameters are paused.
+
+### 3.1 PLAY layer
 
 | Control | Function | CV |
 |---|---|---|
-| TUNE (large) | **filter cutoff** | (V/OCT keeps the pitch) |
-| IN LEVEL (large, modded) | **resonance** | WET jack = RESONANCE CV (a cable overrides the knob) |
-| Fader POSITION | **ATTACK**: point 1 of the envelope (time) | POSITION jack, summed |
-| Fader DENSITY | **DECAY**: point 2 of the envelope (time) | DENSITY jack, summed |
-| Fader SIZE | **DELAY send** | SIZE jack |
-| Fader TEXTURE | **REVERB send** | TEXTURE jack |
-| WET (small) | **SUB** level | – (its jack carries resonance) |
+| TUNE (large) | **filter cutoff**, 20 Hz–16 kHz, key-tracked 50 % | (V/OCT keeps the pitch) |
+| IN LEVEL (large, modded) | **resonance** | WET jack = RESONANCE CV (normalled to the knob) |
+| Fader POSITION | **ATTACK**: point 1 of the envelope | POSITION jack, summed |
+| Fader DENSITY | **DECAY**: point 2 of the envelope (the time scale T for the shapes) | DENSITY jack, summed |
+| Fader SIZE | **DELAY send** | SIZE jack, added to the fader |
+| Fader TEXTURE | **REVERB send** | TEXTURE jack, added to the fader |
+| WET (small) | **SUB** level, sine one octave down | – (its jack carries resonance) |
 | STER (small) | **NOISE** level | STER jack, summed |
 | FBK (small) | **GLIDE** time | FBK jack, summed |
-| RVB (small) | **ENV DEPTH**, bipolar: centre = 0, right = opens, left = closes (inverted, the "anti" filter envelope from MicroBraids-LNX) | RVB jack, summed |
-| TRIG jack | gate/trigger: starts the envelope | – |
-| FREEZE jack | **HOLD**: while high, the envelope holds at its peak (AD becomes AHD, so a gate controls the length). Alternative: next preset (3.4). | – |
-| V/OCT | pitch, semitone-snapped, with the transpose from the preset | – |
+| RVB (small) | **ENV DEPTH**, bipolar: centre = 0, right opens (+6 oct), left closes (the "anti" filter envelope) | RVB jack, summed |
+| TRIG jack | trigger: starts the envelope | – |
+| FREEZE jack | **HOLD**: while high the envelope holds in its decay (AD becomes AHD, the gate sets the length); a shape freezes where it is | – |
+| V/OCT | pitch, semitone-snapped, 0 V = C3, plus transpose and glide | – |
 
-### 3.2 Shift layers: hold a button and move a control
+On a unit **without** the IN LEVEL mod, resonance is FREEZE + TUNE (calibration detects the mod, 3.6).
 
-Rules:
-- **Pickup:** after a shift layer, the panel value only takes over again when the control passes its stored
-  value, so nothing jumps. The LED shows "not caught yet".
-- **Tap versus hold:** a tap has its own function. A hold of ≥ 250 ms, or moving a control while held, is shift.
-
-**Hold DISP: VOICE and ENVELOPE layer**
+### 3.2 Hold DISP: envelope character and voice
 
 | Control | Function |
 |---|---|
-| TUNE | **voice select** (LEDs show the voice, see 3.3) |
-| Fader POSITION | **attack curve**, −64 … +64: log ↔ linear ↔ exponential (the curves of `braids/envelope.h`) |
-| Fader DENSITY | **decay curve**, −64 … +64 |
-| Fader SIZE | **envelope shape**: the MicroBraids-LNX slots (PNCH, STAK, BNCE, GATE, BELL, LOOP, …). At the bottom: plain AD. |
-| Fader TEXTURE | **ASYM / filter-envelope character**: lag, split, inverted ("anti" curve), and so on, the AMOD modes, amount = position |
-| WET | voice parameter **TIMBRE** (per voice: shape, detune, PD wave, …) |
-| STER | voice parameter **COLOR** |
-| FBK | stereo **width / spread** |
-| RVB | **drive** (into the filter) |
+| TUNE | **AMOD mode** of the envelope: LAG, SPLT, WOBL, SLOW, FLUT, FOLD, STEP, INVR, BALL (MicroBraids-LNX `asym.h`) |
+| Fader POSITION | **attack curve**: log ↔ linear ↔ exponential |
+| Fader DENSITY | **decay curve** |
+| Fader SIZE | **punch**: the transient boost of the MicroBraids-LNX AD |
+| Fader TEXTURE | **ASYM amount** of the AMOD mode (0 = plain envelope) |
+| WET | voice **TIMBRE** |
+| STER | voice **COLOR** |
+| FBK | stereo **width** (M/S, 0–200 %) |
+| RVB | **drive** into the filter |
 
-**Hold FREEZE: FILTER and FX layer.**
+### 3.3 Hold FREEZE: filter, FX and inputs
 
 | Control | Function |
 |---|---|
-| TUNE | **transpose**, in semitones, ±24 (resonance here instead on an unmodded unit, setting `RESO`) |
-| Fader POSITION | **delay time** (with a clock on TRIG learned: division, as FX-AID-LNX) |
-| Fader DENSITY | **delay feedback** |
-| Fader SIZE | **reverb size/decay** |
-| Fader TEXTURE | **reverb tone**: low cut (Plinky/Tracker style high-pass on the input) ↔ damping |
-| WET | **filter type**: LP24 / LP12 / BP / HP (the MicroBraids-LNX SVF + ladder) |
-| STER | **env → VCA depth** (0 = drone; the inputs pass ungated) |
-| FBK | **input level** (the input gain is fixed in hardware now) |
-| RVB | **input routing**: pre-filter … post-VCA (crossfade) |
+| TUNE | **transpose**, ±24 semitones (resonance instead on an unmodded unit) |
+| Fader POSITION | **delay time**, 20 ms–0.5 s |
+| Fader DENSITY | **delay feedback** (ping-pong) |
+| Fader SIZE | **reverb size / decay** |
+| Fader TEXTURE | **reverb tone**: low cut on the input ↔ damping |
+| WET | **filter type**: LP24 (ladder) / LP12 / BP / HP (SVF) / LPG (Plinky low-pass gate) |
+| STER | **envelope → VCA depth** (0 = drone) |
+| FBK | **input level** (IN L / IN R) |
+| RVB | **input routing**: pre-filter (enveloped) ↔ post-VCA (always heard) |
 
-**FREEZE tap:** a manual trigger, for playing without a gate (the FREEZE LED flashes with the envelope).
+### 3.4 Buttons: voice, presets, envelope
 
-### 3.3 LED language (4 bicolour LEDs + the FREEZE LED)
+| Action | Result |
+|---|---|
+| **Tap DISP / SAVE** | **voice select**: previous / next voice. The LEDs show the candidate; the sound does not change yet. **FREEZE = OK.** Leaves after 8 s without a tap. |
+| **Hold DISP 1 s** | **LOAD**: DISP / SAVE taps step through the 16 slots (used slots blink slowly, empty ones flicker). **FREEZE = OK** loads the slot. Hold DISP again to leave. |
+| **Hold SAVE 1 s** | **SAVE**: the same navigation, the LEDs blink fast. **FREEZE = OK** writes the slot (red flash). Hold SAVE again to leave. |
+| **Hold FREEZE + tap DISP / SAVE**, or **hold FREEZE 0.6 s** | **envelope select**: DISP / SAVE step through AD + the 15 MicroBraids-LNX shapes (PUNCH, STACK, CLAP, BOUNCE, GHOST, BLOOM, GATE, BELL, HUMP, SWELL, STAIRS, VIBE, LOOP, RANDOM, GLITCH). **Releasing FREEZE selects.** |
+| **Tap FREEZE** (nothing open) | manual trigger |
+| **Hold DISP + SAVE 2 s** | calibration (3.6) |
+
+A preset holds every parameter of the three layers, the voice and the envelope. 16 slots plus the current
+patch live in the settings flash sector; the current patch is saved about a second after a change. After a
+load, the PLAY controls are parked and pick up (3 above).
+
+### 3.5 LEDs
 
 | Situation | Display |
 |---|---|
-| PLAY | LED 1 = amp envelope, LED 2 = filter envelope (green opening, red closing), LED 3 = delay return, LED 4 = output (red = limiter working) |
-| Voice select (DISP + TUNE) | the voice index: LED 1–4 green = voices 1–4, red = 5–8, yellow = 9–12 |
-| A shift value | a bar over the 4 LEDs; bipolar values grow from the middle (green +, red −) |
-| Pickup pending | the LED of that control blinks slowly |
-| FREEZE LED | follows the amp envelope; steady while the FREEZE layer is held |
+| PLAY | LED 1 = amp envelope, LED 2 = filter envelope, LED 3 = delay return, LED 4 = output (red = limiter working) |
+| A layer value being edited | a bar over the 4 LEDs: green for DISP, yellow for FREEZE (FREEZE LED on) |
+| Voice / slot / envelope select | the index: LED = index mod 4, colour = bank: green 1–4, yellow 5–8, red 9–12, red/green alternating 13–16 |
+| Confirmation | all LEDs flash green (load, voice, envelope) or red (save) |
+| FREEZE LED | follows the amp envelope; steady in envelope select, blinking in SAVE |
 
-### 3.4 Presets (adopted from MicroBraids-LNX)
+### 3.6 Calibration (hold DISP + SAVE 2 s)
 
-A preset holds the voice, all shift-layer values, transpose, routing, filter type, envelope shape and curves,
-and also a snapshot of the panel (cutoff, A/D, sends, sub, noise, glide, depth). There are 16 slots in the
-Clouds settings flash sector, kept through firmware updates.
-
-- **Top-right button, tap: LOAD.**
-  - TUNE scrolls the slots 1–16: LED position = slot within a bank of 4, colour = bank (green 1–4,
-    red 5–8, yellow 9–12, green blinking 13–16).
-  - FREEZE loads the slot; another tap of the top-right button leaves.
-  - While LOAD is open you hear the current sound, as in MicroBraids-LNX ("turning does not change the
-    sound").
-- **Top-right button, hold 1 s: SAVE.** The LEDs blink fast, TUNE picks the slot, FREEZE writes it. A used slot
-  shows as a steady LED, a free one as a dim one.
-- **After a load:** the panel controls are **parked**. The preset's value plays until you move a control, which
-  then picks up (3.2). That is the key rule: a preset only means something if the panel does not override it at
-  once.
-- **Recall from the patch, optional:**
-  - **FREEZE jack = NEXT PRESET** in a chain of 4 slots.
-  - CV recall as on the MicroBraids FM jack would need a CV with its own ADC channel. The WET jack now carries
-    resonance; the remaining candidates are the SIZE or TEXTURE fader CVs (the send CVs would be lost), so
-    this is not planned.
-  - Recall can use **MORF**, the preset morph glide (the amounts glide, the switches change at once).
-- **DISP + top-right held at power-on:** V/OCT calibration, the existing Clouds procedure (kept).
+1. On entry, the SIZE / TEXTURE CV zero is taken: **nothing patched** into those jacks.
+2. Turn **IN LEVEL** from end to end; LED 4 turns green once a usable range is seen.
+3. Patch **1 V** into V/OCT, tap **FREEZE**.
+4. Patch **3 V**, tap **FREEZE**. The scale and offset are stored. If IN LEVEL moved, it becomes the resonance
+   knob; otherwise resonance goes to FREEZE + TUNE.
 
 ## 4. Voices
 
-The first voices come from code we already have. All are clean-room or MIT; nothing from Elektron firmware
-(the Syntakt and Cycles extractions are out).
+All voices are clean-room or MIT; nothing from Elektron firmware. Each passes a host test
+(`test/voices/`) and the full-engine render (`test/engine/render_engine.cc`).
 
-| # | Voice | Source | Stereo | TIMBRE / COLOR |
-|---|---|---|---|---|
-| 1 | **PLINKY** | `tracker-ce-lnx-style/core/libs/Audio/PlinkyVoice` (C++, MIT, after mmalex). Saw pairs, pulse, 17 wavetables, sub. | native L/R | shape (saws → pulse → WT) / detune–interval |
-| 2 | **MOOG** | `custom-modelsamples/port/synth_va` (ref.py → C++) | spread | osc mix–PWM / osc2 detune–sync |
-| 3 | **ACID** | synth_va | spread | saw ↔ square / accent |
-| 4 | **UNISON** | synth_va (7 saws) | native | spread / sub |
-| 5 | **TRIO** | synth_pack1 | spread | wave morph / interval–sync |
-| 6 | **PHASE** | synth_pack1 (CZ-style PD) | spread | PD wave / PD amount |
-| 7 | **SUPERSAW** | synth_pack1 (JP-8000 style) | native | detune / mix |
-| 8 | **STRINGS** | synth_pack2 | native | registers / brightness |
-| 9 | **GIVE** | synth_pack2 | spread | tri ↔ saw–PWM / TZFM |
-| 10 | **LOFI** | synth_pack1 (chip) | spread | wave / sweep |
+| # | Voice | Source | TIMBRE / COLOR |
+|---|---|---|---|
+| 1 | **PLINKY** | tracker-ce-lnx-style `PlinkyVoice` (MIT, after mmalex): saw pairs, pulse, 17 wavetables | shape / detune–interval |
+| 2 | **MOOG** | Model:Samples `synth_va` | osc mix–PWM / osc 2 detune |
+| 3 | **ACID** | synth_va | saw ↔ square / accent |
+| 4 | **UNISON** | synth_va, 7 saws | spread / sub |
+| 5 | **TRIO** | synth_pack1 | wave morph / interval |
+| 6 | **PHASE** | synth_pack1, CZ-style phase distortion | PD wave / PD amount |
+| 7 | **SUPERSAW** | synth_pack1 | detune / mix |
+| 8 | **STRINGS** | synth_pack2 | registers / brightness |
+| 9 | **GIVE** | synth_pack2 | tri ↔ saw–PWM / TZFM |
+| 10 | **LOFI** | synth_pack1 (chip) | wave / sweep |
 
-The Model:Samples voices exist as bit-exact Python references (`ref.py`) next to the ColdFire assembly. The port
-works from `ref.py` to float C++. The same ref.py serves as the test oracle on the host, as with the
-MicroBraids-LNX `test_host/`.
+The voices drop their own filter and envelope; Monsoon's shared filter, envelope and VCA follow all of them.
+Select LP24 for the MOOG / ACID ladder character, LPG for the Plinky one.
 
-These voices drop their own filter and envelope where they had one: Monsoon's shared filter, envelope and VCA
-follow all voices, as the stock filter and amp did in Model:Samples. MOOG and ACID keep their ladder character
-by selecting LP24 in the preset.
+## 5. Building and installing
 
-## 5. Build plan
+```
+make -f monsoon/makefile TOOLCHAIN_PATH=<gcc-arm-none-eabi-10.3>/ PROJECT_CONFIGURATION="-Wno-error -Wno-narrowing" bin
+python tools/qpsk_encode.py build/monsoon/monsoon.bin        # -> build/monsoon/monsoon.wav
+```
 
-1. **Hardware probe firmware.**
-   - Every ADC channel, the buttons, gates and LEDs, plus a test tone.
-   - Confirms the control map on your unit (fader order, pot polarity) and the 48 kHz codec setting.
-2. **Core voice.** PLINKY + SUB + NOISE + filter + AD envelope with curves + VCA + glide, at 48 kHz, with a
-   profile build.
-3. **Sends.** Delay + reverb + limiter, and the audio-input mix.
-4. **Presets.** LOAD/SAVE, pickup, MORF, CV recall.
-5. **Voices 2–10**, one at a time, each with a host test against its ref.py.
+- **Profile build:** add `-DPROFILE_LOAD` to `PROJECT_CONFIGURATION` (and `BUILD_ROOT=build_profile/`). LED 4
+  then shows the audio interrupt's peak load over the last second: green < 50 %, yellow < 75 %, red above.
+  LED 3 blinks red if a block ever overran.
+- **Install:** hold FREEZE while powering up (the Clouds bootloader), play the WAV into IN L at a moderate
+  level, wait for the LEDs to stop. `tools/qpsk_encode.py` is a Python 3 port of the bootloader's encoder;
+  its output was decoded back to the exact .bin.
+- **Host tests:** `g++ -O2 -ffast-math -std=gnu++14 -I. -DTEST test/engine/render_engine.cc
+  monsoon/dsp/engine.cc monsoon/dsp/voices/bank.cc stmlib/dsp/units.cc stmlib/utils/random.cc`, writes one WAV
+  per voice to `build/test/`.
 
-The build uses the existing Clouds makefile with `-Wno-error -Wno-narrowing`. GCC 10.3 rejects two old
-constructs. Baseline: text 148,688, data 640, bss 195,280 bytes. Installation is the Clouds audio bootloader
-(QPSK WAV); the encoder is `stm_audio_bootloader`, in this repo.
+## 6. Decisions
 
-## 6. Open decisions for you
+1. Resonance: **IN LEVEL modded** to resonance, input gain fixed ([MOD_IN_LEVEL.md](MOD_IN_LEVEL.md));
+   FREEZE + TUNE on unmodded units.
+2. FREEZE jack: **HOLD** (gate length).
+3. WET jack: **RESONANCE CV**.
+4. Inputs: pre-filter by default, crossfade to post-VCA in the FREEZE layer.
+5. Sample rate: **48 kHz**.
+6. Voice select, LOAD, SAVE and envelope select: top buttons navigate, **FREEZE is OK** (envelope: on release).
+7. Reverb: Clouds reverb + input low cut (Oliverb too heavy at 48 kHz).
 
-1. ~~Resonance~~: **decided**: IN LEVEL modded to resonance, input gain fixed ([MOD_IN_LEVEL.md](MOD_IN_LEVEL.md)).
-2. **FREEZE jack:** HOLD (gate length) or NEXT PRESET?
-3. ~~WET jack~~: **decided**: RESONANCE CV, normalled to the IN LEVEL knob.
-4. **Inputs default:** pre-filter (enveloped, through the filter) or post-VCA (always heard, sends only)?
-5. **Sample rate:** 48 kHz (proposed) or keep 32 kHz?
-6. **Voice order:** confirm or reorder the list in section 4.
+Still open: confirming the CPU load and the control polarities on a real unit.

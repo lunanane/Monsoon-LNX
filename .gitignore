@@ -3,3 +3,4 @@ build/
 *.d
 __pycache__/
 .venv/
+build_profile/

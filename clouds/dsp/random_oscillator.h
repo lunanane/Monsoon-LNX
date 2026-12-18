@@ -45,6 +45,9 @@ namespace clouds
 
     void Init() {
       value_ = 0.0f;
+      phase_ = 0.0f;  // Monsoon-LNX: was left uninitialized
+      phase_increment_ = 0.0f;
+      direction_ = false;
       next_value_ = Random::GetFloat() * 2.0f - 1.0f;
     }
 

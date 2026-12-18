@@ -82,7 +82,7 @@ analog input gain. There are two ways out.
 - **Profile build:** a build that shows the CPU load on the 4 LEDs (as the MicroBraids-LNX `-profile` builds do
   on the display).
 - **Reverb choice:** the Plinky reverb (Tracker CE) runs from SDRAM there. Here it must fit about 32 KB, so the
-  first reverb is the Clouds FxEngine reverb (proven on this hardware). A Plinky-style tank goes in once the
+  first reverb is **Oliverb**, the Parasites reverb already in this tree (`clouds/dsp/fx/oliverb.h`: FxEngine, 16K x 16 bit = 32 KB, proven on this hardware, with pitch-shifted feedback and modulated decay). The stock Clouds reverb (12 bit) is the fallback. A Plinky-style tank goes in once the
   budget is known.
 
 ## 3. Controls

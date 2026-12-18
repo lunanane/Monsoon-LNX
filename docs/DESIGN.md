@@ -33,17 +33,23 @@ SIZE, TEXTURE, WET, TUNE and V/OCT. In practice:
 
 ### Consequence for the requested layout
 
-You asked for the two large knobs to be **cutoff and resonance**. Only TUNE can do that: IN LEVEL is an
-analog input gain. There are two ways out.
+The two large knobs are **cutoff (TUNE) and resonance (IN LEVEL)**: **decided 2026-12-18**. IN LEVEL is
+analog on the stock board, so it needs a small hardware mod (the full steps are in [MOD_IN_LEVEL.md](MOD_IN_LEVEL.md)):
 
-- **A (firmware only, recommended):**
-  - TUNE = cutoff.
-  - Resonance = FREEZE held + TUNE (see 3.2).
-  - IN LEVEL stays the analog level of the two audio inputs. That is exactly the control needed for "mix the
-    inputs into the voice", so it is not wasted.
-- **B (hardware mod):** rewire one gang of VR1 to a free ADC pin and replace the other gang with a fixed gain
-  resistor. Then IN LEVEL becomes a real resonance knob, and the input gain moves to a menu value. This needs a
-  free ADC-capable pin to be confirmed on the PCB; it is not checked yet.
+- **Input gain:** fixed resistors replace both gangs of VR1, the dual 9 mm pot in the input op-amp feedback.
+  18 kΩ per channel gives unity gain (stock: 3.3 kΩ + pot, over 22 kΩ in).
+- **IN LEVEL:** the pot is rewired as a voltage divider. Its wiper goes to the unused normalling lug (TN) of
+  the **WET CV jack**: no CV jack's TN lug is connected on the PCB (schematic check).
+- **The WET CV jack becomes RESONANCE CV:** with no cable, the knob sets resonance; a cable overrides the knob.
+  SUB keeps the WET knob, without CV.
+
+Why that route:
+- The processor has no free ADC pin. PB0/ADC8 is tied to GND on the board, and PC4/PC5 drive the LEDs.
+- WET CV is the only CV with its own ADC channel that is not one of the faders. The firmware already reads it
+  separately from the WET knob.
+
+Without the mod, the firmware still runs: a setting `RESO = WET CV / FREEZE+TUNE` puts resonance on the
+FREEZE layer instead.
 
 ## 2. Signal path
 
@@ -53,7 +59,7 @@ analog input gain. There are two ways out.
    VOICE (stereo, selectable) --+
    SUB (sine/square -1 oct) ----+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
    NOISE (white/pink) ----------+      ^ cutoff + env*depth   ^ amp env     |
-   IN L / IN R (IN LEVEL) ------+                                           +--> DELAY send (SIZE)  --+
+   IN L / IN R (fixed gain) ----+                                           +--> DELAY send (SIZE)  --+
                                                                             +--> REVERB send (TEX) ---+--> OUT L/R
 ```
 
@@ -61,7 +67,8 @@ analog input gain. There are two ways out.
   Haas/spread stage (one knob in a shift layer).
 - **Audio inputs:** IN L goes into the left channel and IN R into the right, **into the filter, pre-VCA**, like a
   synth's external input. The voice then gates, filters and envelopes the inputs. A preset switch can route
-  them **post-VCA** (always heard, for example a drum bus through the delay and reverb). IN LEVEL sets how much.
+  them **post-VCA** (always heard, for example a drum bus through the delay and reverb). With the input gain
+  fixed, the level is a preset value (INPUT, in the DISP layer).
 - **Sends:** delay and reverb are classic sends. Dry always passes and the returns are added, the same model as
   FX-AID-LNX's send mode. Order: delay → reverb, so the reverb can also take the delay return (a preset switch).
 - **End of the chain:** a soft limiter (Model:Samples / Tracker CE style), because voice + inputs + two
@@ -71,7 +78,7 @@ analog input gain. There are two ways out.
 
 | Item | Size |
 |---|---|
-| Stock Monsoon (granular buffers) | 195 KB of 192 KB used (`bss`) is all granular; we drop it entirely |
+| Stock Monsoon (granular buffers) | 195 KB `bss`, i.e. all of SRAM + CCM, almost all of it granular; we drop it |
 | Delay, stereo, 16 bit, 0.6 s at 48 kHz | 57.6 KB (at 32 kHz the same RAM gives 0.9 s) |
 | Reverb, Clouds FxEngine type (16K x 16 bit), runs on this hardware already | 32 KB |
 | Voice state, tables in flash | a few KB (Plinky wavetables are 35 KB of **flash**, not RAM) |
@@ -92,12 +99,12 @@ analog input gain. There are two ways out.
 | Control | Function | CV |
 |---|---|---|
 | TUNE (large) | **filter cutoff** | (V/OCT keeps the pitch) |
-| IN LEVEL (large) | audio input level (analog) | – |
+| IN LEVEL (large, modded) | **resonance** | WET jack = RESONANCE CV (a cable overrides the knob) |
 | Fader POSITION | **ATTACK**: point 1 of the envelope (time) | POSITION jack, summed |
 | Fader DENSITY | **DECAY**: point 2 of the envelope (time) | DENSITY jack, summed |
 | Fader SIZE | **DELAY send** | SIZE jack |
 | Fader TEXTURE | **REVERB send** | TEXTURE jack |
-| WET (small) | **SUB** level | WET jack |
+| WET (small) | **SUB** level | – (its jack carries resonance) |
 | STER (small) | **NOISE** level | STER jack, summed |
 | FBK (small) | **GLIDE** time | FBK jack, summed |
 | RVB (small) | **ENV DEPTH**, bipolar: centre = 0, right = opens, left = closes (inverted, the "anti" filter envelope from MicroBraids-LNX) | RVB jack, summed |
@@ -126,18 +133,18 @@ Rules:
 | FBK | stereo **width / spread** |
 | RVB | **drive** (into the filter) |
 
-**Hold FREEZE: FILTER and FX layer.** It is the big button, so it gets the most-used hidden control: resonance.
+**Hold FREEZE: FILTER and FX layer.**
 
 | Control | Function |
 |---|---|
-| TUNE | **resonance** |
+| TUNE | **transpose**, in semitones, ±24 (resonance here instead on an unmodded unit, setting `RESO`) |
 | Fader POSITION | **delay time** (with a clock on TRIG learned: division, as FX-AID-LNX) |
 | Fader DENSITY | **delay feedback** |
 | Fader SIZE | **reverb size/decay** |
 | Fader TEXTURE | **reverb tone**: low cut (Plinky/Tracker style high-pass on the input) ↔ damping |
 | WET | **filter type**: LP24 / LP12 / BP / HP (the MicroBraids-LNX SVF + ladder) |
 | STER | **env → VCA depth** (0 = drone; the inputs pass ungated) |
-| FBK | **transpose**, in semitones, ±24 |
+| FBK | **input level** (the input gain is fixed in hardware now) |
 | RVB | **input routing**: pre-filter … post-VCA (crossfade) |
 
 **FREEZE tap:** a manual trigger, for playing without a gate (the FREEZE LED flashes with the envelope).
@@ -169,12 +176,12 @@ Clouds settings flash sector, kept through firmware updates.
 - **After a load:** the panel controls are **parked**. The preset's value plays until you move a control, which
   then picks up (3.2). That is the key rule: a preset only means something if the panel does not override it at
   once.
-- **CV recall (as on the MicroBraids FM jack), optional:**
-  - **WET jack = PRESET CV:** it has its own ADC channel, so SUB keeps its knob. The rules are as in
-    MicroBraids-LNX: the CV must stay still, the nearest saved CV wins, and it reloads only when the CV leaves
-    and comes back.
-  - **Or FREEZE jack = NEXT PRESET** in a chain of 4 slots.
-  - Both can use **MORF**, the preset morph glide (the amounts glide, the switches change at once).
+- **Recall from the patch, optional:**
+  - **FREEZE jack = NEXT PRESET** in a chain of 4 slots.
+  - CV recall as on the MicroBraids FM jack would need a CV with its own ADC channel. The WET jack now carries
+    resonance; the remaining candidates are the SIZE or TEXTURE fader CVs (the send CVs would be lost), so
+    this is not planned.
+  - Recall can use **MORF**, the preset morph glide (the amounts glide, the switches change at once).
 - **DISP + top-right held at power-on:** V/OCT calibration, the existing Clouds procedure (kept).
 
 ## 4. Voices
@@ -220,9 +227,9 @@ constructs. Baseline: text 148,688, data 640, bss 195,280 bytes. Installation is
 
 ## 6. Open decisions for you
 
-1. **Resonance:** A (FREEZE + TUNE, firmware only) or B (hardware mod of IN LEVEL)?
+1. ~~Resonance~~: **decided**: IN LEVEL modded to resonance, input gain fixed ([MOD_IN_LEVEL.md](MOD_IN_LEVEL.md)).
 2. **FREEZE jack:** HOLD (gate length) or NEXT PRESET?
-3. **WET jack:** SUB CV (default) or PRESET CV?
+3. ~~WET jack~~: **decided**: RESONANCE CV, normalled to the IN LEVEL knob.
 4. **Inputs default:** pre-filter (enveloped, through the filter) or post-VCA (always heard, sends only)?
 5. **Sample rate:** 48 kHz (proposed) or keep 32 kHz?
 6. **Voice order:** confirm or reorder the list in section 4.

@@ -22,6 +22,12 @@ PACKAGES       = monsoon \
 		stmlib/system
 
 
+# GCC 10.3 rejects two old constructs in the shared code; both flags are
+# needed, so they are the default. -ffp-contract=off: no fused multiply-add,
+# a VFMA takes 3 cycles on the Cortex-M4, a VMUL + VADD 2.
+PROJECT_CONFIGURATION ?= -Wno-error -Wno-narrowing
+override PROJECT_CONFIGURATION += -ffp-contract=off
+
 include stmlib/makefile.inc
 
 wav:  $(TARGET_BIN)

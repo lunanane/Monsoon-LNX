@@ -43,7 +43,8 @@ namespace clouds {
 enum Format {
   FORMAT_12_BIT,
   FORMAT_16_BIT,
-  FORMAT_32_BIT
+  FORMAT_32_BIT,
+  FORMAT_16_BIT_X2  // Monsoon-LNX: 16 bit, +-2 range, rounded
 };
 
 enum LFOIndex {
@@ -79,6 +80,23 @@ struct DataType<FORMAT_16_BIT> {
   static inline T Compress(float value) {
     return static_cast<uint16_t>(
         stmlib::Clip16(static_cast<int32_t>(value * 32768.0f)));
+  }
+};
+
+// Monsoon-LNX: 16 bit storage with 6 dB of headroom, rounded to the nearest
+// step instead of truncated, so quiet tails decay smoothly to zero.
+template<>
+struct DataType<FORMAT_16_BIT_X2> {
+  typedef uint16_t T;
+
+  static inline float Decompress(T value) {
+    return static_cast<float>(static_cast<int16_t>(value)) / 16384.0f;
+  }
+
+  static inline T Compress(float value) {
+    float x = value * 16384.0f;
+    return static_cast<uint16_t>(stmlib::Clip16(
+        static_cast<int32_t>(x + (x >= 0.0f ? 0.5f : -0.5f))));
   }
 };
 

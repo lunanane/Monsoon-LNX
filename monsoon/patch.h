@@ -17,8 +17,8 @@ enum ParamId {
   P_RESONANCE,       // IN LEVEL (modded) / FREEZE + TUNE
   P_ATTACK,          // fader POSITION
   P_DECAY,           // fader DENSITY
-  P_DELAY_SEND,      // fader SIZE
-  P_REVERB_SEND,     // fader TEXTURE
+  P_CLOUD_SEND,      // fader SIZE: into the granular cloud
+  P_CLOUD_MOOD,      // fader TEXTURE: the cloud's whole character
   P_SUB,             // WET
   P_NOISE,           // STER
   P_GLIDE,           // FBK
@@ -35,10 +35,10 @@ enum ParamId {
   P_DRIVE,           // RVB
   // FREEZE layer
   P_TRANSPOSE,       // TUNE: -24..+24 semitones around 0.5
-  P_DELAY_TIME,      // POSITION
-  P_DELAY_FEEDBACK,  // DENSITY
-  P_REVERB_SIZE,     // SIZE
-  P_REVERB_TONE,     // TEXTURE: low cut (left) .. dark (right), 0.5 neutral
+  P_CLOUD_SIZE,      // POSITION: grain size around MOOD's, 0.5 = as is
+  P_CLOUD_DENSITY,   // DENSITY: grain rate around MOOD's
+  P_CLOUD_FEEDBACK,  // SIZE: feedback around MOOD's; the top freezes
+  P_CLOUD_SCATTER,   // TEXTURE: spray / width / jitter around MOOD's
   P_FILTER_TYPE,     // WET: LP24 / LP12 / BP / HP / LPG
   P_VCA_DEPTH,       // STER: 0 = drone, 1 = fully enveloped
   P_INPUT_LEVEL,     // FBK
@@ -74,9 +74,9 @@ inline uint8_t QuantizeParam(float v, uint8_t n) {
 
 inline void InitPatch(Patch* patch) {
   static const float kDefaults[P_LAST] = {
-    0.6f, 0.2f, 0.05f, 0.4f, 0.2f, 0.25f, 0.0f, 0.0f, 0.0f, 0.65f,
+    0.6f, 0.2f, 0.05f, 0.4f, 0.3f, 0.43f, 0.0f, 0.0f, 0.0f, 0.65f,
     0.0f, 0.5f, 0.75f, 0.0f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f,
-    0.5f, 0.45f, 0.35f, 0.5f, 0.5f, 0.0f, 1.0f, 0.5f, 0.0f,
+    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 1.0f, 0.5f, 0.0f,
   };
   for (int i = 0; i < P_LAST; ++i) patch->p[i] = kDefaults[i];
   patch->voice = 0;

@@ -13,7 +13,7 @@
 
 using namespace monsoon;
 
-static int16_t delay_l[kDelayLength], delay_r[kDelayLength];
+static int16_t cloud_buffer[kCloudBufferAlloc];
 static uint16_t reverb_buffer[kReverbBufferSize];
 
 int main(int argc, char** argv) {
@@ -27,15 +27,15 @@ int main(int argc, char** argv) {
     // Zeroed memory, like a global on the device (Oliverb relies on it).
     void* mem = calloc(1, sizeof(Engine));
     Engine& engine = *new (mem) Engine();
-    engine.Init(delay_l, delay_r, reverb_buffer);
+    engine.Init(cloud_buffer, reverb_buffer);
     Patch patch;
     InitPatch(&patch);
     patch.voice = v;
     patch.p[P_CUTOFF] = 0.45f;
     patch.p[P_ENV_DEPTH] = 0.8f;
     patch.p[P_DECAY] = 0.45f;
-    patch.p[P_DELAY_SEND] = 0.5f;
-    patch.p[P_REVERB_SEND] = 0.5f;
+    patch.p[P_CLOUD_SEND] = 0.5f;
+    patch.p[P_CLOUD_MOOD] = (v % 8) / 7.0f;  // every voice another mood
     patch.p[P_SUB] = 0.3f;
     std::vector<float> L, R;
     clouds::ShortFrame in[kCodecBlockSize] = {};

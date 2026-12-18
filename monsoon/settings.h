@@ -33,7 +33,7 @@ struct SettingsData {
   Patch presets[kNumPresets];
 };
 
-const uint32_t kSettingsMagic = 0x4d4e5331;  // "MNS1"
+const uint32_t kSettingsMagic = 0x4d4e5332;  // "MNS2": the cloud replaced delay + reverb
 
 class Settings {
  public:

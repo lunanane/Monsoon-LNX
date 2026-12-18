@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monsoon cloud renders</title>
+<meta name="claude:search" content="A listening page for a granular effect in a Eurorack synth firmware. Tap one of eight coloured mood segments to hear a pad or a pluck through the effect, play two recordings that sweep the mood control from dark to chaotic, and browse more audio clips with their settings and measurements. Dark, rainy night look with coloured mood bands; a sound gallery or demo reel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1418;--panel:#122128;--line:#22363f;--ink:#e8f0f2;--dim:#9fb3ba;--accent:#5fd3c6;
+--m0:#5b3fa0;--m1:#3f6aa1;--m2:#c98a3e;--m3:#1f9a93;--m4:#86c3e8;--m5:#e889ad;--m6:#efcf5f;--m7:#e5482f}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);font-weight:600;margin-bottom:8px}
+h3{font-size:17px;font-weight:600}
+p{margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--dim);max-width:68ch;margin-top:12px;font-size:17px}
+.hero{background:radial-gradient(120% 90% at 80% 0%,#163a44 0%,var(--bg) 60%)}
+.toggle{display:inline-flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px;margin-top:24px}
+.toggle button{font:600 15px Inter,sans-serif;color:var(--dim);background:none;border:0;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer}
+.toggle button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:18px}
+.mood{position:relative;border:0;border-radius:14px;min-height:clamp(120px,20vw,210px);padding:12px 10px;text-align:left;cursor:pointer;color:#0b1418;font:600 15px Sora,sans-serif;display:flex;flex-direction:column;justify-content:space-between;transition:transform .15s}
+.mood span{font:500 13px Inter,sans-serif;opacity:.8}
+.mood[aria-pressed=true]{transform:translateY(-6px);box-shadow:0 0 0 3px var(--ink)}
+.mood:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.mood.playing::after{content:"";position:absolute;left:10px;right:10px;bottom:8px;height:4px;border-radius:2px;background:#0b1418;opacity:.55;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.15}}
+@media(max-width:700px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.mood{min-height:96px}}
+.detail{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;margin-top:22px;background:var(--panel);border-radius:16px;padding:20px}
+@media(max-width:760px){.detail{grid-template-columns:1fr}}
+.detail h3{font-size:24px}
+.detail p{color:var(--dim);margin-top:6px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px}
+.facts b{display:block;font:600 22px Sora,sans-serif;color:var(--ink)}
+.facts div{color:var(--dim);font-size:13px}
+.odds{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;align-items:end;height:110px}
+.odds div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:13px;color:var(--dim)}
+.odds i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--c,var(--accent));min-height:2px}
+.oddsl{color:var(--dim);font-size:13px;margin-bottom:6px}
+audio{width:100%;margin-top:14px;height:40px}
+.sweep{background:var(--panel);border-radius:16px;padding:20px;margin-top:18px}
+.bar{position:relative;height:30px;border-radius:8px;margin-top:12px;background:linear-gradient(90deg,var(--m0),var(--m1),var(--m2),var(--m3),var(--m4),var(--m5),var(--m6),var(--m7))}
+.bar i{position:absolute;top:-5px;bottom:-5px;width:4px;margin-left:-2px;border-radius:2px;background:var(--ink);left:0;transition:left .25s linear}
+.now{margin-top:10px;color:var(--dim)}
+.now b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-top:18px}
+.card{background:var(--panel);border-radius:16px;padding:18px;border-top:6px solid var(--c,var(--accent))}
+.card p{color:var(--dim);font-size:15px;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{font-size:13px;background:#0b1418;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--dim)}
+.chips span b{color:var(--ink);font-weight:600}
+.meas{font-size:13px;color:var(--dim);margin-top:10px}
+.notes{color:var(--dim);max-width:72ch}
+.notes li{margin-top:6px}
+footer{border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<section class="band hero">
+  <div class="wrap">
+    <h1>One fader, eight moods: the Monsoon cloud</h1>
+    <p class="lead">The granular send that replaced the delay and reverb. MOOD walks it from dark through the wide-open wash to shimmer and chaos. Tap a mood to hear it on a strings pad or a Plinky pluck. Each clip is the dry voice plus the cloud's return.</p>
+    <div class="toggle" role="group" aria-label="Source">
+      <button id="src-pad" aria-pressed="true">Pad (Strings)</button>
+      <button id="src-pluck" aria-pressed="false">Pluck (Plinky)</button>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div class="detail">
+      <div>
+        <h3 id="d-name">Wash</h3>
+        <p id="d-text"></p>
+        <div class="facts" id="d-facts"></div>
+        <audio id="player" controls preload="none"></audio>
+      </div>
+      <div>
+        <div class="oddsl">Pitch of each grain, in semitones: the odds at this mood</div>
+        <div class="odds" id="d-odds"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>The whole range in one move</h2>
+    <p class="lead">MOOD swept slowly from 0 to 1 over 27 seconds, then 3 seconds of tail. The marker shows where the fader is while you listen.</p>
+    <div id="sweeps"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Other voices and settings</h2>
+    <p class="lead">The wash on different voices, shimmer, freeze, scatter at both ends, and two stress tests that switch freeze on and off quickly.</p>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <h2>How these were made</h2>
+    <ul class="notes">
+      <li>Rendered on a PC from the firmware's own DSP code (<code>monsoon/dsp/cloud.h</code>, the real voices, envelope and filter) by <code>test/cloud/render_cloud.cc</code>. They were not recorded from the module; hardware may differ slightly, and the CPU guard can thin very dense washes on the module.</li>
+      <li>Settings shown as offsets: size, density, feedback and scatter sit at the centre (0.5) unless the card says otherwise. Feedback at the top freezes the buffer.</li>
+      <li>Wet level is the cloud's return alone (RMS, dBFS). Width is the left/right correlation of the return: 0 is fully wide, 1 is mono. Grains is the average number playing at once.</li>
+      <li>MP3 at 160 kbit/s from 48 kHz WAVs.</li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+{
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const moodIndex = m => Math.min(7, Math.round(m * 7));
+const moodColor = i => `var(--m${i})`;
+const pct = v => Math.round(v * 100);
+const off = v => v === 0.5 ? null : (v > 0.5 ? '+' : '−') + Math.abs(Math.round((v - 0.5) * 200)) + ' %';
+
+let source = 'pad';
+let current = 3;
+const player = $('player');
+
+$('strip').innerHTML = D.moods.map((m, i) =>
+  `<button class="mood" id="mood-${i}" style="background:${moodColor(i)}" aria-pressed="${i === current}">${esc(m)}<span>MOOD ${i}/7</span></button>`).join('');
+
+function clipFor(i) {
+  return D.clips.find(c => c.pattern === source && c.name.startsWith(source + '_m' + i));
+}
+
+function showMood(i, play) {
+  current = i;
+  D.moods.forEach((_, k) => $('mood-' + k).setAttribute('aria-pressed', k === i));
+  const a = D.anchors[i];
+  const clip = clipFor(i);
+  $('d-name').textContent = D.moods[i];
+  $('d-text').textContent = D.moodText[i];
+  const facts = [
+    [Math.round(a.size) + ' ms', 'grain length'],
+    [a.density + ' /s', 'grains per second'],
+    [pct(a.spray) + ' %', 'of the buffer scattered over'],
+    [pct(a.feedback) + ' %', 'feedback'],
+    [a.lp + ' kHz', 'tone'],
+  ];
+  if (clip && clip.wetDb !== null) facts.push([clip.corr.toFixed(2), 'width (corr.)']);
+  $('d-facts').innerHTML = facts.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join('');
+  const max = Math.max(...a.odds, 1);
+  $('d-odds').innerHTML = a.odds.map((o, k) =>
+    `<div title="${o} %"><i style="height:${o ? Math.max(4, o / max * 82) : 0}%;--c:${moodColor(i)}"></i>${esc(D.intervals[k])}</div>`).join('');
+  if (clip) {
+    const src = 'audio/' + clip.name + '.mp3';
+    if (!player.src.endsWith(src)) player.src = src;
+    if (play) player.play().catch(() => {});
+  }
+}
+
+player.addEventListener('play', () => $('mood-' + current).classList.add('playing'));
+['pause', 'ended'].forEach(e => player.addEventListener(e, () =>
+  document.querySelectorAll('.mood.playing').forEach(b => b.classList.remove('playing'))));
+
+D.moods.forEach((_, i) => $('mood-' + i).addEventListener('click', () => showMood(i, true)));
+['pad', 'pluck'].forEach(s => $('src-' + s).addEventListener('click', () => {
+  source = s;
+  $('src-pad').setAttribute('aria-pressed', s === 'pad');
+  $('src-pluck').setAttribute('aria-pressed', s === 'pluck');
+  const was = !player.paused;
+  showMood(current, was);
+}));
+showMood(current, false);
+
+// Sweeps.
+const sweeps = D.clips.filter(c => c.moodEnd >= 0);
+$('sweeps').innerHTML = sweeps.map(c => `
+  <div class="sweep">
+    <h3>${esc(c.title)}</h3>
+    <audio id="a-${c.name}" controls preload="none" src="audio/${c.name}.mp3"></audio>
+    <div class="bar"><i id="k-${c.name}"></i></div>
+    <p class="now" id="n-${c.name}">MOOD <b>0.00</b>: Dark</p>
+  </div>`).join('');
+sweeps.forEach(c => {
+  const a = $('a-' + c.name);
+  a.addEventListener('timeupdate', () => {
+    const stop = c.seconds - 3;
+    const m = Math.min(1, a.currentTime / stop) * (c.moodEnd - c.mood) + c.mood;
+    $('k-' + c.name).style.left = (m * 100) + '%';
+    const tail = a.currentTime > stop ? ' (tail)' : '';
+    $('n-' + c.name).innerHTML = `MOOD <b>${m.toFixed(2)}</b>: ${esc(D.moods[moodIndex(m)])}${tail}`;
+  });
+});
+
+// Other clips.
+const others = D.clips.filter(c => c.moodEnd < 0 && !/^(pad|pluck)_m\d/.test(c.name));
+$('grid').innerHTML = others.map(c => {
+  const i = moodIndex(c.mood);
+  const chips = [
+    ['Voice', c.voice],
+    ['MOOD', c.mood.toFixed(2) + ' ' + D.moods[i]],
+    ['Send', pct(c.send) + ' %'],
+    ['Size', off(c.size)],
+    ['Density', off(c.density)],
+    ['Feedback', off(c.feedback)],
+    ['Scatter', off(c.scatter)],
+    ['Freeze', c.freeze >= 0 ? 'at ' + c.freeze + ' s' : (c.freeze < -1.5 ? (c.freeze < -2.5 ? 'every 0.45 s' : 'every 0.7 s') : null)],
+  ].filter(([, v]) => v);
+  const meas = c.wetDb === null ? '' :
+    `<p class="meas">Wet ${c.wetDb} dBFS · width ${c.corr.toFixed(2)} · ${c.grains.toFixed(1)} grains</p>`;
+  return `<article class="card" style="--c:${moodColor(i)}">
+    <h3>${esc(c.title)}</h3>
+    <div class="chips">${chips.map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</div>
+    <audio controls preload="none" src="audio/${esc(c.name)}.mp3"></audio>
+    ${meas}
+  </article>`;
+}).join('');
+
+// One clip at a time.
+document.addEventListener('play', e => {
+  document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); });
+}, true);
+
+addEventListener('claude:export', e => e.detail.setRows('#grid', D.clips.map(c => ({
+  Clip: c.title, Voice: c.voice, MOOD: c.mood.toFixed(2), Send: pct(c.send) + ' %',
+  'Wet dBFS': c.wetDb, Width: c.corr, Grains: c.grains, File: 'audio/' + c.name + '.mp3'
+}))));
+}
+</script>
+</body>
+</html>

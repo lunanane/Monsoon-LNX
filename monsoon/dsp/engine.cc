@@ -33,7 +33,7 @@ static inline float FastSine(float phase) {
 
 uint8_t Engine::num_voices() { return kNumVoices; }
 
-void Engine::Init(int16_t* delay_l, int16_t* delay_r, uint16_t* reverb_buffer) {
+void Engine::Init(int16_t* cloud_buffer, uint16_t* reverb_buffer) {
   InitVoiceBank();
   voice_index_ = 0;
   voice_ = GetVoice(0);
@@ -42,8 +42,8 @@ void Engine::Init(int16_t* delay_l, int16_t* delay_r, uint16_t* reverb_buffer) {
   envelope_.Init();
   shapes_.Init();
   filter_.Init();
-  delay_.Init(delay_l, delay_r);
-  reverb_.Init(reverb_buffer);
+  cloud_.Init(cloud_buffer, reverb_buffer);
+  guard_count_ = 0;
   limiter_.Init();
   dc_[0].Init(0.9995f);
   dc_[1].Init(0.9995f);
@@ -53,7 +53,8 @@ void Engine::Init(int16_t* delay_l, int16_t* delay_r, uint16_t* reverb_buffer) {
   rng_ = 0x12345678;
   noise_lp_ = 0.0f;
   in_lp_ = 0.0f;
-  meters_.amp_env = meters_.filter_env = meters_.delay = 0.0f;
+  meters_.amp_env = meters_.filter_env = meters_.cloud = 0.0f;
+  meters_.frozen = false;
   meters_.output = meters_.limiting = 0.0f;
 }
 
@@ -202,29 +203,20 @@ void Engine::Process(const Patch& patch, const EngineInput& input,
   dc_[0].Process(l, size);
   dc_[1].Process(r, size);
 
-  // Sends.
+  // The granular send.
   const float* p = patch.p;
-  float send[kCodecBlockSize];
-  float dl[kCodecBlockSize], dr[kCodecBlockSize];
-  float ds = p[P_DELAY_SEND] * p[P_DELAY_SEND];
-  for (size_t i = 0; i < size; ++i) send[i] = 0.5f * (l[i] + r[i]) * ds;
-  delay_.Process(send, dl, dr, size, p[P_DELAY_TIME], p[P_DELAY_FEEDBACK],
-                 p[P_REVERB_TONE]);
-
-  FloatFrame rv[kCodecBlockSize];
-  float rs = p[P_REVERB_SEND] * p[P_REVERB_SEND];
+  CloudControls cc;
+  cc.send = p[P_CLOUD_SEND];
+  cc.mood = p[P_CLOUD_MOOD];
+  cc.size = p[P_CLOUD_SIZE];
+  cc.density = p[P_CLOUD_DENSITY];
+  cc.feedback = p[P_CLOUD_FEEDBACK];
+  cc.scatter = p[P_CLOUD_SCATTER];
+  float wl[kCodecBlockSize], wr[kCodecBlockSize];
+  cloud_.Process(cc, input.trigger, l, r, wl, wr, size);
   for (size_t i = 0; i < size; ++i) {
-    rv[i].l = (l[i] + 0.35f * dl[i]) * rs;
-    rv[i].r = (r[i] + 0.35f * dr[i]) * rs;
-  }
-  reverb_.Process(rv, size, p[P_REVERB_SIZE], p[P_REVERB_TONE]);
-
-  float peak_d = 0.0f;
-  for (size_t i = 0; i < size; ++i) {
-    l[i] += dl[i] + rv[i].l * 1.5f;
-    r[i] += dr[i] + rv[i].r * 1.5f;
-    float a = fabsf(dl[i]) + fabsf(dr[i]);
-    if (a > peak_d) peak_d = a;
+    l[i] += wl[i];
+    r[i] += wr[i];
   }
   limiter_.Process(l, r, size);
 
@@ -235,7 +227,8 @@ void Engine::Process(const Patch& patch, const EngineInput& input,
     float a = fabsf(l[i]);
     if (a > peak) peak = a;
   }
-  meters_.delay += 0.05f * (peak_d - meters_.delay);
+  meters_.cloud = cloud_.level();
+  meters_.frozen = cloud_.frozen();
   meters_.output += 0.05f * (peak - meters_.output);
   meters_.limiting = limiter_.reduction();
 }

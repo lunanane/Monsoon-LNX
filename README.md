@@ -7,7 +7,8 @@ the module as a **stereo synth voice**:
   [MicroBraids-LNX](https://github.com/lunanane/MicroBraids-LNX);
 - a filter (ladder LP24, SVF LP12 / BP / HP, Plinky LPG), sub, noise, glide and a bipolar envelope depth;
 - the two audio inputs mixed into the voice, pre-filter or post-VCA;
-- a ping-pong delay and a reverb on sends, and a limiter;
+- one granular send, the CLOUD, true to the module's Clouds heritage: MOOD sweeps it from dark through a
+  wide-open wash to shimmer and chaos; freeze on the feedback fader;
 - 16 presets.
 
 Status: **built, not yet tried on hardware.** The full design and the control map are in
@@ -17,8 +18,9 @@ Status: **built, not yet tried on hardware.** The full design and the control ma
 
 - **Large knobs:** TUNE = cutoff, IN LEVEL = resonance (needs the [IN LEVEL mod](docs/MOD_IN_LEVEL.md); without
   it, resonance is FREEZE + TUNE).
-- **Faders:** attack, decay, delay send, reverb send. **Small knobs:** sub, noise, glide, envelope depth.
-- **Hold DISP / FREEZE + move a control:** the envelope / voice layer and the filter / FX / input layer.
+- **Faders:** attack, decay, cloud send, MOOD. **Small knobs:** sub, noise, glide, envelope depth.
+- **Hold DISP / FREEZE + move a control:** the envelope / voice layer and the filter / cloud / input layer
+  (grain size, density, feedback with freeze at the top, scatter).
 - **Tap DISP / SAVE:** choose a voice, **FREEZE = OK**.
 - **Hold DISP 1 s:** load a preset. **Hold SAVE 1 s:** save one. Same navigation, FREEZE = OK.
 - **Hold FREEZE + tap DISP / SAVE:** choose the envelope, selected on FREEZE release.
@@ -39,12 +41,13 @@ Add `-DPROFILE_LOAD` for a build that shows the CPU load on LED 4.
 
 - `clouds/`: the Monsoon firmware by Tom Burns. It is Clouds Parasites v2.01 adapted to Monsoon's separate
   blend controls: [boourns/eurorack](https://github.com/boourns/eurorack), branch `parasites`, commit
-  48f833a. The first commit of this repo is that code unchanged; the drivers and the reverb are used from it.
+  48f833a. The first commit of this repo is that code unchanged; the drivers, and the reverb the cloud's tail is built from, come from it.
 - `stmlib/`: [mqtthiqs/stmlib](https://github.com/mqtthiqs/stmlib) at commit 8ab2aae.
 - `stm_audio_bootloader/`: [pichenettes/stm-audio-bootloader](https://github.com/pichenettes/stm-audio-bootloader)
   at commit 6f20ead.
 - `monsoon/dsp/env/`: from MicroBraids-LNX. `monsoon/dsp/voices/plinky*`: from tracker-ce-lnx-style (MIT,
   after mmalex's Plinky).
+- The cloud's smoothness ideas: Mutable Instruments Beads (MIT), see `docs/research/granular_beads.md`.
 - Hardware: [jakplugg/Monsoon](https://github.com/jakplugg/Monsoon).
 
 The code is MIT (Émilie Gillet; Matthias Puech, Parasites; Tom Burns, Monsoon). See README.eurorack.md.

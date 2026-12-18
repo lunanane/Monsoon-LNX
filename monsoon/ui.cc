@@ -14,11 +14,11 @@ const float kCatchWindow = 0.02f;
 // What each control does in each layer. -1: nothing.
 static const int8_t kLayerMap[LAYER_LAST][CONTROL_LAST] = {
   // TUNE, POSITION, DENSITY, SIZE, TEXTURE, WET, STER, FBK, RVB
-  { P_CUTOFF, P_ATTACK, P_DECAY, P_DELAY_SEND, P_REVERB_SEND,
+  { P_CUTOFF, P_ATTACK, P_DECAY, P_CLOUD_SEND, P_CLOUD_MOOD,
     P_SUB, P_NOISE, P_GLIDE, P_ENV_DEPTH },
   { P_AMOD, P_ATTACK_CURVE, P_DECAY_CURVE, P_PUNCH, P_ASYM,
     P_TIMBRE, P_COLOR, P_WIDTH, P_DRIVE },
-  { P_TRANSPOSE, P_DELAY_TIME, P_DELAY_FEEDBACK, P_REVERB_SIZE, P_REVERB_TONE,
+  { P_TRANSPOSE, P_CLOUD_SIZE, P_CLOUD_DENSITY, P_CLOUD_FEEDBACK, P_CLOUD_SCATTER,
     P_FILTER_TYPE, P_VCA_DEPTH, P_INPUT_LEVEL, P_INPUT_ROUTE },
 };
 
@@ -381,8 +381,8 @@ void Ui::UpdateParameters() {
   // The live copy for the audio interrupt: the separate SIZE / TEXTURE CV
   // jacks modulate the sends.
   Patch live = *p;
-  live.p[P_DELAY_SEND] = Clamp01(live.p[P_DELAY_SEND] + c.size_cv);
-  live.p[P_REVERB_SEND] = Clamp01(live.p[P_REVERB_SEND] + c.texture_cv);
+  live.p[P_CLOUD_SEND] = Clamp01(live.p[P_CLOUD_SEND] + c.size_cv);
+  live.p[P_CLOUD_MOOD] = Clamp01(live.p[P_CLOUD_MOOD] + c.texture_cv);
   live_ = live;
 }
 
@@ -469,13 +469,14 @@ void Ui::PaintLeds() {
       } else {
         uint8_t amp = static_cast<uint8_t>(m.amp_env * 255.0f);
         uint8_t flt = static_cast<uint8_t>(m.filter_env * 255.0f);
-        float d = m.delay * 2.0f;
+        float d = m.cloud * 2.0f;
         uint8_t dly = static_cast<uint8_t>((d > 1.0f ? 1.0f : d) * 255.0f);
         float o = m.output * 1.2f;
         uint8_t out = static_cast<uint8_t>((o > 1.0f ? 1.0f : o) * 255.0f);
         leds_.set_status(0, 0, amp);
         leds_.set_status(1, 0, flt);
-        leds_.set_status(2, dly, dly);
+        // LED 3: the cloud's return, yellow; red while frozen.
+        leds_.set_status(2, m.frozen ? 255 : dly, m.frozen ? 0 : dly);
         if (m.limiting > 0.05f) {
           leds_.set_status(3, 255, 0);
         } else {

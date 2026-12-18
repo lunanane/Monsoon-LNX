@@ -19,10 +19,9 @@ Engine engine;
 Settings settings;
 Ui ui;
 
-// The delay lines in SRAM (96 KB), the reverb in CCM (32 KB): the CPU is the
-// only one touching them, so CCM is fine.
-int16_t delay_l[kDelayLength];
-int16_t delay_r[kDelayLength];
+// The cloud's buffer in SRAM (96 KB), its reverb in CCM (32 KB): the CPU is
+// the only one touching them, so CCM is fine.
+int16_t cloud_buffer[kCloudBufferAlloc];
 uint16_t reverb_buffer[kReverbBufferSize] __attribute__ ((section (".ccmdata")));
 
 int __errno;
@@ -46,9 +45,7 @@ void SysTick_Handler() {
 
 void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
                 size_t n) {
-#ifdef PROFILE_LOAD
   uint32_t start = DWT->CYCCNT;
-#endif
   cv_reader.Read();
   const Controls& c = cv_reader.controls();
   EngineInput in;
@@ -59,10 +56,13 @@ void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
   engine.Process(ui.live_patch(), in,
                  reinterpret_cast<const clouds::ShortFrame*>(input),
                  reinterpret_cast<clouds::ShortFrame*>(output), n);
-#ifdef PROFILE_LOAD
   // Share of the time available for this block (F_CPU * n / 48 kHz cycles).
+  // Always measured: the engine's guard lowers the grain count when busy.
   uint32_t cycles = DWT->CYCCNT - start;
-  ui.set_cpu_load(static_cast<float>(cycles) / (F_CPU / 48000.0f * n));
+  float load = static_cast<float>(cycles) / (F_CPU / 48000.0f * n);
+  engine.set_cpu_load(load);
+#ifdef PROFILE_LOAD
+  ui.set_cpu_load(load);
 #endif
 }
 
@@ -74,7 +74,7 @@ void Init() {
 
   settings.Init();
   cv_reader.Init(&settings.calibration());
-  engine.Init(delay_l, delay_r, reverb_buffer);
+  engine.Init(cloud_buffer, reverb_buffer);
   ui.Init(&settings, &cv_reader, &engine);
 
   bool master = !version.revised();
@@ -84,11 +84,9 @@ void Init() {
   if (!codec.Start(kCodecBlockSize, &FillBuffer)) {
     ui.Panic();
   }
-#ifdef PROFILE_LOAD
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
   DWT->CYCCNT = 0;
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-#endif
   sys.StartTimers();
 }
 

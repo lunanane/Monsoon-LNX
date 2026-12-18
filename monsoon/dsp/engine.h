@@ -20,6 +20,7 @@
 #include "monsoon/dsp/env/envelope.h"
 #include "monsoon/dsp/env/envelope_shapes.h"
 #include "monsoon/dsp/filter.h"
+#include "monsoon/dsp/cloud.h"
 #include "monsoon/dsp/fx.h"
 #include "monsoon/dsp/voice.h"
 
@@ -27,7 +28,7 @@ namespace monsoon {
 
 const size_t kCodecBlockSize = 24;
 const size_t kSubBlockSize = 12;
-const uint32_t kReverbBufferSize = 16384;  // uint16 words (Oliverb)
+const uint32_t kReverbBufferSize = kCloudReverbSize;  // the cloud's tail, 64 KB
 
 struct EngineInput {
   float note;      // from V/OCT (calibrated), before transpose and glide
@@ -39,7 +40,8 @@ struct EngineInput {
 struct EngineMeters {
   float amp_env;
   float filter_env;
-  float delay;
+  float cloud;
+  bool frozen;
   float output;
   float limiting;
 };
@@ -49,12 +51,33 @@ class Engine {
   Engine() { }
   ~Engine() { }
 
-  void Init(int16_t* delay_l, int16_t* delay_r, uint16_t* reverb_buffer);
+  // cloud_buffer: kCloudBufferSize + 3 words.
+  void Init(int16_t* cloud_buffer, uint16_t* reverb_buffer);
   void Process(const Patch& patch, const EngineInput& input,
                const clouds::ShortFrame* in, clouds::ShortFrame* out,
                size_t size);
   inline const EngineMeters& meters() const { return meters_; }
   static uint8_t num_voices();
+
+  // The CPU guard: the audio interrupt's share of its time, measured after
+  // every block. Above 85 % the cloud loses grains quickly (one per 25 ms),
+  // below 65 % it gets them back slowly (one per 0.5 s).
+  inline void set_cpu_load(float load) {
+    if (load > 0.85f) {
+      if (++guard_count_ >= 50) {
+        cloud_.set_max_grains(cloud_.max_grains() - 1);
+        guard_count_ = 0;
+      }
+    } else if (load < 0.65f) {
+      if (++guard_count_ >= 1000) {
+        cloud_.set_max_grains(cloud_.max_grains() + 1);
+        guard_count_ = 0;
+      }
+    } else {
+      guard_count_ = 0;
+    }
+  }
+  inline int max_grains() const { return cloud_.max_grains(); }
 
  private:
   void RenderSubBlock(const Patch& patch, const EngineInput& input,
@@ -71,8 +94,7 @@ class Engine {
   braids::AsymShaper asym_;
 
   Filter filter_;
-  PingPongDelay delay_;
-  Reverb reverb_;
+  Cloud cloud_;
   Limiter limiter_;
   stmlib::DCBlocker dc_[2];
 
@@ -84,6 +106,7 @@ class Engine {
   float in_lp_;
 
   EngineMeters meters_;
+  int32_t guard_count_;
 
   DISALLOW_COPY_AND_ASSIGN(Engine);
 };

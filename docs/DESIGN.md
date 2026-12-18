@@ -2,7 +2,8 @@
 
 This is a rebuild of the Jak Plugg Monsoon firmware, a 12HP Clouds variant, as a **stereo synth voice** with
 selectable voices. The voice has a two-point AD envelope with curves, filter, sub, noise and glide, mixes in the
-two audio inputs, has a delay and a reverb on sends, and keeps presets the way MicroBraids-LNX does.
+two audio inputs, sends into one granular effect (the CLOUD, true to the module's Clouds heritage), and keeps
+presets the way MicroBraids-LNX does.
 
 Status: **built, not yet tried on hardware.** The firmware links (112 KB) and every voice renders through the
 whole engine in the host test. Building and installing are in section 5.
@@ -59,38 +60,96 @@ channel and puts resonance on FREEZE + TUNE instead.
    VOICE (stereo, selectable) --+
    SUB (sine -1 oct) ----+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
    NOISE (white) ----------+      ^ cutoff + env*depth   ^ amp env     |
-   IN L / IN R (fixed gain) ----+                                           +--> DELAY send (SIZE)  --+
-                                                                            +--> REVERB send (TEX) ---+--> OUT L/R
+   IN L / IN R (fixed gain) ----+                                           +--> CLOUD send (SIZE) ---+--> OUT L/R
+                                                                                 MOOD (TEXTURE)
 ```
 
 - The voice is stereo. Plinky renders true L/R pairs. Mono voices get width from detune or from a short
   Haas/spread stage (one knob in a shift layer).
 - **Audio inputs:** IN L goes into the left channel and IN R into the right, **into the filter, pre-VCA**, like a
   synth's external input. The voice then gates, filters and envelopes the inputs. A preset switch can route
-  them **post-VCA** (always heard, for example a drum bus through the delay and reverb). With the input gain
+  them **post-VCA** (always heard, for example a drum bus through the cloud). With the input gain
   fixed, the level is a preset value (INPUT, in the DISP layer).
-- **Sends:** delay and reverb are classic sends. Dry always passes and the returns are added, the same model as
-  FX-AID-LNX's send mode. Order: delay → reverb, so the reverb can also take the delay return (a preset switch).
+- **Send:** one granular send, the CLOUD (section 2.1). Dry always passes and the return is added, the same model
+  as FX-AID-LNX's send mode.
 - **End of the chain:** a soft limiter (Model:Samples / Tracker CE style), because voice + inputs + two
   returns can exceed full scale.
+
+### 2.1 The CLOUD (granular send)
+
+The delay and reverb sends were replaced by one granular effect, designed from three research reports in
+`docs/research/` (the Clouds/Parasites engine, Beads, and a survey of granular products). Code:
+`monsoon/dsp/cloud.h`, `monsoon/dsp/cloud_reverb.h`.
+
+- **Buffer:** 1 s mono, 16 bit, 48 kHz (96 KB). It records the send plus the feedback. Mono buffer, stereo
+  grains: every grain gets its own equal-power pan, which is where the width comes from.
+- **Grains:** up to 16. Each is born with its own position, length, pitch, direction, pan and window, and
+  keeps them (sweeping a control only shapes new grains, so nothing zips or jumps).
+  - Read with 4-point Hermite interpolation; grains pitched up get a one-pole anti-alias filter.
+  - Window: smoothstep attack and release with a minimum of 1 ms in and 8 ms out (from Beads), so no setting
+    clicks. The attack share goes from pluck-like through a bell to a reversed swell.
+  - Onsets are jittered (from a clock to nearly random) and positions scattered around a slowly drifting
+    centre: no Clouds buzz.
+  - Pitch: an interval picked per grain from -24, -12, -5, 0, +3, +4, +7, +12, +19, +24 semitones with odds
+    set by MOOD, plus a few cents of detune. The grains replay the voice, so the intervals follow the notes.
+  - Gain normalised by 1/sqrt(overlap). Grains never cross the write head: the start position is trimmed so
+    a grain's whole life stays behind the head, and a once-per-block look-ahead fades it out if a freeze
+    changes the head's motion under it.
+- **Feedback:** the grains back into the buffer through a 150 Hz high-pass, a low-pass and a soft clip.
+  Octave grains fed back stack into shimmer. The feedback opens a little while sound is sustained (pads bloom).
+- **Freeze:** feedback fader at the top. The writing fades out over 20 ms, then the head stops; the frozen
+  second keeps playing as grains. Tested toggling every 0.45 s with no discontinuities.
+- **Tail:** the Clouds reverb rebuilt for this (`cloud_reverb.h`): all delays 1.85x longer (a bigger hall than
+  Clouds had at 32 kHz), 16-bit lines with 6 dB of headroom and rounding (Clouds: 12 bit, truncated, which
+  makes quiet tails gritty), 64 KB, all of the CCM.
+- **Level:** every mood has a loudness trim; a peak limiter (fast down, slow up) and a soft clip on the return
+  let feedback and shimmer bloom without jumping out.
+- **Reacting to the playing:** a note-on fires a burst of 1–6 short grains from the newest sound (the echo of
+  the attack, more at the brighter moods). Sustained sound raises the grain density (it falls to 35 % in
+  silence, so the tail thins instead of stopping). Plucky playing nudges MOOD slightly toward the bright end,
+  sustained playing slightly toward the dark end, so one setting answers a pluck and a pad differently.
+
+**MOOD** (TEXTURE fader, with the TEXTURE CV added) walks through eight characters. Every parameter blends
+between neighbouring anchors (smoothstep, logarithmic for times, rates and tone), so the whole range is
+continuous.
+
+| MOOD | Character | Grains | Pitch odds | Feedback / tail |
+|---|---|---|---|---|
+| 0 | **Dark**: ominous, the octave below | 420 ms, 6/s | 0 and -12, some -24 | 0.70 / long, 1.8 kHz |
+| 1/7 | **Melancholic**: a minor third creeps in | 260 ms, 10/s | 0, -12, +3, +7 | 0.62 / 3 kHz |
+| 2/7 | **Warm**: tape-like wow, close to the note | 170 ms, 14/s | 0, -12, +7, +12 | 0.52 / 4 kHz |
+| 3/7 | **Wash**: the wide-open scatter (default) | 360 ms, 18/s, spread over the whole second | 0, +7, +12, -12 | 0.68 / big hall |
+| 4/7 | **Airy**: lighter, major third and octaves | 130 ms, 24/s | 0, +12, +7, +4, +19 | 0.58 / 7 kHz |
+| 5/7 | **Euphoric**: shimmer | 95 ms, 30/s | +12, 0, +7, +19 | 0.72 / 9 kHz |
+| 6/7 | **Sparkling**: short, bright, restless | 42 ms, 50/s, 30 % reversed | +12, +7, 0, -5, +24 | 0.45 / 10 kHz |
+| 1 | **Chaotic**: tiny grains anywhere, half reversed | 14 ms, 80/s | anything | 0.40 / 12 kHz |
+
+The FREEZE layer moves the four most useful dimensions around what MOOD sets (3.3): SIZE and DENSITY (x/÷ 4),
+FEEDBACK (the top freezes) and SCATTER (spray, width and onset randomness together).
+
+**Measured** (`test/cloud/render_cloud.cc`, 32 scenarios with real voices; the renders are in `build/cloud/`):
+wet levels within about 3 dB across the moods on a pad; brightness rising with MOOD (spectral centroid
+549 Hz → 1 kHz on a pad); stereo correlation 0.1–0.35 (wide); no discontinuities in any loud passage except the
+sparkling and chaotic moods, whose sharp edges are the grains' content.
 
 ### RAM and CPU (as built)
 
 | Item | Size |
 |---|---|
-| Firmware (flash) | 112 KB of the 992 KB application area; the Plinky wavetables are 35 KB of it |
-| Delay, stereo ping-pong, 16 bit, 0.5 s at 48 kHz | 94 KB SRAM |
-| Reverb, Clouds FxEngine, 16K x 16 bit | 32 KB in CCM |
-| Everything else (voices, filter, envelopes, UI) | about 10 KB SRAM |
+| Firmware (flash) | 126 KB of the 992 KB application area; the Plinky wavetables are 35 KB of it |
+| Cloud buffer, 1 s mono, 16 bit | 96 KB SRAM |
+| Cloud reverb, 32K x 16 bit | 64 KB, all of the CCM |
+| Everything else (voices, filter, envelopes, UI) | about 9 KB SRAM; about 22 KB left for the stack |
 
 - **Sample rate:** 48 kHz. Codec blocks of 24 frames, cut into two sub-blocks of 12, so the envelope code from
   MicroBraids-LNX runs at exactly 4 kHz as it was written for.
-- **Reverb:** the **Clouds reverb** (FxEngine, 4 allpass diffusers + 2 delay loops). Oliverb (Parasites) was
-  tried first: on the host bench it costs 5.6 µs per block against 1.3 µs for the Clouds reverb, which is too
-  much at 48 kHz on top of a voice. A one-pole low cut on the reverb input (REVERB TONE, the Plinky / Tracker
-  idea) keeps the tank from booming.
-- **CPU:** the whole engine costs 3.3–4.2 µs per block on the host (Supersaw and Strings are the heaviest).
-  The real number comes from the **profile build** (below); the estimate is 30–45 % of the M4.
+- **CPU:** the grain loop is about 50 instructions per grain and sample (estimated 60 cycles on the M4 with
+  `-ffp-contract=off`, which the makefile sets: a fused multiply-add costs 3 cycles there, a multiply and an
+  add 2). 16 grains would be about 27 % of the CPU; the moods average 2–10 grains.
+- **CPU guard (always on):** the audio interrupt is timed every block. Above 85 % of the time budget the cloud
+  loses a grain every 25 ms (down to 4); below 65 % it gets one back every 0.5 s. A dense wash under a heavy
+  voice thins slightly instead of breaking up.
+- **Profile build** (5): shows the real load on LED 4.
 
 ## 3. Controls (as built)
 
@@ -110,8 +169,8 @@ Conventions:
 | IN LEVEL (large, modded) | **resonance** | WET jack = RESONANCE CV (normalled to the knob) |
 | Fader POSITION | **ATTACK**: point 1 of the envelope | POSITION jack, summed |
 | Fader DENSITY | **DECAY**: point 2 of the envelope (the time scale T for the shapes) | DENSITY jack, summed |
-| Fader SIZE | **DELAY send** | SIZE jack, added to the fader |
-| Fader TEXTURE | **REVERB send** | TEXTURE jack, added to the fader |
+| Fader SIZE | **CLOUD send**: how much of the voice goes into the granular cloud | SIZE jack, added to the fader |
+| Fader TEXTURE | **MOOD**: the cloud's whole character, dark → chaotic (2.1) | TEXTURE jack, added to the fader |
 | WET (small) | **SUB** level, sine one octave down | – (its jack carries resonance) |
 | STER (small) | **NOISE** level | STER jack, summed |
 | FBK (small) | **GLIDE** time | FBK jack, summed |
@@ -136,15 +195,15 @@ On a unit **without** the IN LEVEL mod, resonance is FREEZE + TUNE (calibration 
 | FBK | stereo **width** (M/S, 0–200 %) |
 | RVB | **drive** into the filter |
 
-### 3.3 Hold FREEZE: filter, FX and inputs
+### 3.3 Hold FREEZE: filter, cloud and inputs
 
 | Control | Function |
 |---|---|
 | TUNE | **transpose**, ±24 semitones (resonance instead on an unmodded unit) |
-| Fader POSITION | **delay time**, 20 ms–0.5 s |
-| Fader DENSITY | **delay feedback** (ping-pong) |
-| Fader SIZE | **reverb size / decay** |
-| Fader TEXTURE | **reverb tone**: low cut on the input ↔ damping |
+| Fader POSITION | cloud **grain SIZE**, x/÷ 4 around MOOD's (centre = as MOOD says) |
+| Fader DENSITY | cloud **DENSITY**, x/÷ 4 around MOOD's |
+| Fader SIZE | cloud **FEEDBACK** around MOOD's; **at the top: FREEZE** (LED 3 turns red) |
+| Fader TEXTURE | cloud **SCATTER**: spray, width and randomness, from tight (bottom) to everywhere (top) |
 | WET | **filter type**: LP24 (ladder) / LP12 / BP / HP (SVF) / LPG (Plinky low-pass gate) |
 | STER | **envelope → VCA depth** (0 = drone) |
 | FBK | **input level** (IN L / IN R) |
@@ -169,7 +228,7 @@ load, the PLAY controls are parked and pick up (3 above).
 
 | Situation | Display |
 |---|---|
-| PLAY | LED 1 = amp envelope, LED 2 = filter envelope, LED 3 = delay return, LED 4 = output (red = limiter working) |
+| PLAY | LED 1 = amp envelope, LED 2 = filter envelope, LED 3 = cloud return (red while frozen), LED 4 = output (red = limiter working) |
 | A layer value being edited | a bar over the 4 LEDs: green for DISP, yellow for FREEZE (FREEZE LED on) |
 | Voice / slot / envelope select | the index: LED = index mod 4, colour = bank: green 1–4, yellow 5–8, red 9–12, red/green alternating 13–16 |
 | Confirmation | all LEDs flash green (load, voice, envelope) or red (save) |
@@ -230,6 +289,7 @@ python tools/qpsk_encode.py build/monsoon/monsoon.bin        # -> build/monsoon/
 4. Inputs: pre-filter by default, crossfade to post-VCA in the FREEZE layer.
 5. Sample rate: **48 kHz**.
 6. Voice select, LOAD, SAVE and envelope select: top buttons navigate, **FREEZE is OK** (envelope: on release).
-7. Reverb: Clouds reverb + input low cut (Oliverb too heavy at 48 kHz).
+7. Effects: one granular send, the CLOUD, with MOOD as the one-knob character control (replaced the delay and
+   reverb sends, 2026-12-18). Its tail is a cleaner, bigger version of the Clouds reverb.
 
 Still open: confirming the CPU load and the control polarities on a real unit.

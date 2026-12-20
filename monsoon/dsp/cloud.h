@@ -123,6 +123,8 @@ struct CloudControls {
   float density;   // 0..1, 0.5 = as MOOD says (x/÷ 4)
   float feedback;  // 0..1, 0.5 = as MOOD says; the top freezes the buffer
   float scatter;   // 0..1, 0.5 = as MOOD says: spray, width, jitter
+  float reverb_hp; // 0 = off; up: a 2-pole high-pass on the tail fades in at
+                   // 50 Hz (first tenth), then rises to 800 Hz at the top
 };
 
 class Cloud {
@@ -147,6 +149,10 @@ class Cloud {
     hp_[0].Init();
     hp_[1].Init();
     fb_hp_.Init();
+    for (int ch = 0; ch < 2; ++ch) {
+      reverb_hp_[ch][0].Init();
+      reverb_hp_[ch][1].Init();
+    }
     fb_lp_.Init();
     for (int i = 0; i < 32; ++i) fb_[i] = 0.0f;
     limit_env_ = 0.0f;
@@ -297,6 +303,28 @@ class Cloud {
       rv[i].r = r * tail;
     }
     reverb_.Process(rv, n);
+    // The tail's high-pass (FX-AID-LNX style, two one-poles). It always runs,
+    // so turning it up does not click; at 0 the tail passes untouched.
+    {
+      float a = c.reverb_hp;
+      float fc = 50.0f * stmlib::SemitonesToRatio(48.0f * a);  // 50 .. 800 Hz
+      float f = fc / kCloudSampleRate;
+      for (int ch = 0; ch < 2; ++ch) {
+        reverb_hp_[ch][0].set_f<stmlib::FREQUENCY_FAST>(f);
+        reverb_hp_[ch][1].set_f<stmlib::FREQUENCY_FAST>(f);
+      }
+      float mix = a < 0.1f ? a * 10.0f : 1.0f;
+      for (size_t i = 0; i < n; ++i) {
+        float l = reverb_hp_[0][1].Process<stmlib::FILTER_MODE_HIGH_PASS>(
+            reverb_hp_[0][0].Process<stmlib::FILTER_MODE_HIGH_PASS>(rv[i].l));
+        float r = reverb_hp_[1][1].Process<stmlib::FILTER_MODE_HIGH_PASS>(
+            reverb_hp_[1][0].Process<stmlib::FILTER_MODE_HIGH_PASS>(rv[i].r));
+        if (a > 0.0f) {
+          rv[i].l += (l - rv[i].l) * mix;
+          rv[i].r += (r - rv[i].r) * mix;
+        }
+      }
+    }
 
     // 8. Level: the mood's trim, then a peak limiter (fast down, slow up),
     // so feedback and shimmer can bloom without jumping out.
@@ -625,6 +653,7 @@ class Cloud {
   stmlib::OnePole hp_[2];
   stmlib::OnePole fb_hp_;
   stmlib::OnePole fb_lp_;
+  stmlib::OnePole reverb_hp_[2][2];
   float fb_[32];
   float limit_env_;
   int max_grains_;

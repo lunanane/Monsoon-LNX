@@ -78,6 +78,24 @@ inline float PulsePeak(float m, float pw) {
   return p < 0.05f ? 0.05f : p;
 }
 
+// Band-limited square sub one octave below an oscillator, derived from that oscillator's phase:
+// s = +-1 is flipped by the caller at every wrap of the parent (phase t, w = 3 * increment,
+// inv = 1 / increment), so the sub's steps fall on the parent's wraps and share its kernel.
+// About 10 cycles a sample (+ one Q near a wrap). Peak 1, DC free.
+inline float SubSquare(float s, float t, float w, float inv) {
+  if (t < w) return s * (1.0f - 2.0f * Q(t * inv));              // just after the flip
+  if (t > 1.0f - w) return s * (1.0f - 2.0f * Q((1.0f - t) * inv)); // just before the flip
+  return s;
+}
+
+// Per-block one-pole towards a target (k 0..1), used for the extra parameters. snap = true (the
+// first block after Init) jumps straight to the target.
+inline float Smooth(float* state, float target, float k, bool snap) {
+  if (snap) *state = target;
+  else *state += k * (target - *state);
+  return *state;
+}
+
 // Adds a band-limited step of height h to buf around index j. The step happened `frac`
 // (0..1) samples before sample j. buf[j-3 .. j+2] are corrected; the caller keeps a 3-sample
 // delay (naive sample n lives in buf[n + 3]) so the past samples are still editable.

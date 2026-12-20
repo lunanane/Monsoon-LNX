@@ -1,0 +1,187 @@
+
+<h2>3. The envelope, ENV DEPTH and the anti-envelope</h2>
+<p>There is one envelope. It always does two jobs at once: it opens the <b>VCA</b> (the loudness: <i>amp envelope</i>, LED 1) and it moves the <b>filter cutoff</b> (<i>filter envelope</i>, LED 2). By default it is a two-point AD: ATTACK (POSITION fader) rises, DECAY (DENSITY fader) falls. In the DISP layer you can bend both segments and add punch. <b>Hold FREEZE and tap DISP</b> to step through 15 shape envelopes instead of the AD. <b>Hold FREEZE and tap SAVE</b> to pick an <b>AMOD</b> mode: it makes the filter's (and sometimes the VCA's) copy of the envelope differ from the plain one. Its amount is DISP + TEXTURE (below).</p>
+
+<h3>ENV DEPTH (RVB knob): the envelope's grip on the cutoff</h3>
+<p>The cutoff you hear at any moment is</p>
+<p style="text-align:center; font-size:11pt"><b>cutoff = TUNE + key tracking + ENV DEPTH × filter envelope</b></p>
+<p>ENV DEPTH is <b>bipolar</b>. At noon (a small dead zone around it) the envelope does nothing to the filter, and the cutoff stays where TUNE puts it. Turned <b>right</b>, the envelope pushes the cutoff <i>up</i>, by up to 6 octaves at the envelope's peak: the classic synth "wow", where a note opens bright and closes as it decays. Turned <b>left</b>, it pulls the cutoff <i>down</i> by up to 6 octaves. That is the <b>anti-envelope</b>.</p>
+
+<div class="fig">
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#555"/></marker></defs>
+  <!-- panel 1: envelope -->
+  <g transform="translate(20,20)">
+    <text x="0" y="0" font-weight="700" font-size="12">the envelope</text>
+    <line x1="0" y1="170" x2="210" y2="170" stroke="#999"/><line x1="0" y1="20" x2="0" y2="170" stroke="#999"/>
+    <path d="M0,170 L25,30 C60,90 110,150 210,166" fill="none" stroke="#333" stroke-width="2.5"/>
+    <text x="8" y="190" font-size="10" fill="#555">trigger</text><text x="150" y="190" font-size="10" fill="#555">time</text>
+    <text x="30" y="26" font-size="10" fill="#555">peak</text>
+  </g>
+  <!-- panel 2: right -->
+  <g transform="translate(275,20)">
+    <text x="0" y="0" font-weight="700" font-size="12" fill="#2f6fd6">ENV DEPTH right: opens</text>
+    <line x1="0" y1="170" x2="210" y2="170" stroke="#999"/><line x1="0" y1="20" x2="0" y2="170" stroke="#999"/>
+    <line x1="0" y1="140" x2="210" y2="140" stroke="#bbb" stroke-dasharray="4 3"/><text x="140" y="134" font-size="10" fill="#777">TUNE</text>
+    <path d="M0,140 L25,30 C60,80 110,125 210,138" fill="none" stroke="#2f6fd6" stroke-width="2.5"/>
+    <text x="30" y="26" font-size="10" fill="#2f6fd6">bright attack</text>
+    <text x="0" y="190" font-size="10" fill="#555">cutoff over time</text>
+  </g>
+  <!-- panel 3: left -->
+  <g transform="translate(530,20)">
+    <text x="0" y="0" font-weight="700" font-size="12" fill="#cf3b3b">ENV DEPTH left: anti</text>
+    <line x1="0" y1="170" x2="210" y2="170" stroke="#999"/><line x1="0" y1="20" x2="0" y2="170" stroke="#999"/>
+    <line x1="0" y1="45" x2="210" y2="45" stroke="#bbb" stroke-dasharray="4 3"/><text x="140" y="39" font-size="10" fill="#777">TUNE (set high)</text>
+    <path d="M0,45 L25,160 C60,110 110,62 210,48" fill="none" stroke="#cf3b3b" stroke-width="2.5"/>
+    <text x="30" y="178" font-size="10" fill="#cf3b3b">dark attack, then it opens</text>
+    <text x="0" y="190" font-size="10" fill="#555" dy="12">cutoff over time</text>
+  </g>
+</svg>
+<div class="cap">Figure 2. The same envelope with ENV DEPTH right (the cutoff jumps above TUNE and falls back) and left (the cutoff dives below TUNE and climbs back).</div>
+</div>
+
+<div class="box"><b>How to hear the anti-envelope.</b> Turn TUNE (cutoff) <i>up</i>, so the filter is open when the envelope is at rest, and turn ENV DEPTH <i>left</i>. Each note now starts <b>dark and muffled</b>, because the envelope is at its peak and drags the cutoff down. Then it <b>opens up</b> as the envelope decays back to TUNE's value. The note blooms, like a reversed filter sweep or a "wah" pedal rocked forward. A longer DECAY makes a slower bloom. A longer ATTACK makes the cutoff dive slowly first, which sounds like a swell that sinks. With TUNE low the anti-envelope has nothing to pull down, so you mostly hear silence: it needs room <i>above</i> to dip from.</div>
+<p class="small">Range: ±6 octaves at full depth and the envelope's peak; the effect shrinks with the envelope as it decays. Key tracking (half) and the AMOD mode also act on the filter copy of the envelope.</p>
+
+<h3>AMOD: how the envelope reaches the filter and the VCA</h3>
+<p>One envelope feeds two places, and AMOD bends what each one hears. <b>Pick the mode</b>: hold FREEZE and tap SAVE. Each tap moves to the next mode (after BALL it wraps to LAG), and you hear it at once. The LEDs show the mode while FREEZE is held, with the FREEZE LED blinking. <b>Set the amount</b>: hold DISP and move TEXTURE. At 0 every mode leaves the envelope plain, so turn it up to hear the mode.</p>
+<table>
+  <tr><th>#</th><th>LEDs</th><th>Mode</th><th>What it does (more amount = more of it)</th></tr>
+  <tr><td>1</td><td><span class="ledrow"><i class="led g"></i><i class="led"></i><i class="led"></i><i class="led"></i></span></td><td>LAG</td><td>the filter hears the envelope late (up to 25 ms) and rounded: pressure first, then the tone</td></tr>
+  <tr><td>2</td><td><span class="ledrow"><i class="led"></i><i class="led g"></i><i class="led"></i><i class="led"></i></span></td><td>SPLT</td><td>the VCA opens early and lingers, the filter opens late and closes early</td></tr>
+  <tr><td>3</td><td><span class="ledrow"><i class="led"></i><i class="led"></i><i class="led g"></i><i class="led"></i></span></td><td>WOBL</td><td>the filter wobbles at 3–9 Hz while the note sounds, with a little tremolo</td></tr>
+  <tr><td>4</td><td><span class="ledrow"><i class="led"></i><i class="led"></i><i class="led"></i><i class="led g"></i></span></td><td>SLOW</td><td>the filter follows through a glide of 0.1–0.8 s, drifting slowly on top</td></tr>
+  <tr><td>5</td><td><span class="ledrow"><i class="led y"></i><i class="led"></i><i class="led"></i><i class="led"></i></span></td><td>FLUT</td><td>a 20–80 Hz flutter on the filter and the VCA: a growl</td></tr>
+  <tr><td>6</td><td><span class="ledrow"><i class="led"></i><i class="led y"></i><i class="led"></i><i class="led"></i></span></td><td>FOLD</td><td>the filter envelope folds back on itself up to four times: it opens and closes again as the note decays</td></tr>
+  <tr><td>7</td><td><span class="ledrow"><i class="led"></i><i class="led"></i><i class="led y"></i><i class="led"></i></span></td><td>STEP</td><td>a staircase envelope (16 steps down to 2) on the VCA and the filter</td></tr>
+  <tr><td>8</td><td><span class="ledrow"><i class="led"></i><i class="led"></i><i class="led"></i><i class="led y"></i></span></td><td>INVR</td><td>the filter closes on the hit and opens as the note dies (like ENV DEPTH left, but only for this copy)</td></tr>
+  <tr><td>9</td><td><span class="ledrow"><i class="led r"></i><i class="led"></i><i class="led"></i><i class="led"></i></span></td><td>BALL</td><td>the VCA chops faster and faster as the note decays, like a bouncing ball coming to rest</td></tr>
+</table>
+
+<h2>4. SUB: three octaves below</h2>
+<p>The SUB (WET knob) is made of three pure sines, <b>1, 2 and 3 octaves below</b> the note. They are locked to one phase, so they always line up and never beat or click against each other. One knob walks through them:</p>
+<div class="fig">
+<svg viewBox="0 0 760 175" xmlns="http://www.w3.org/2000/svg">
+  <g transform="translate(40,15)">
+    <line x1="0" y1="120" x2="680" y2="120" stroke="#999"/>
+    <g font-size="10" fill="#555" text-anchor="middle">
+      <text x="0" y="137">0</text><text x="170" y="137">¼</text><text x="340" y="137">½</text><text x="510" y="137">¾</text><text x="595" y="137">⅞</text><text x="680" y="137">full</text>
+    </g>
+    <g stroke="#e3e6ec"><line x1="170" y1="10" x2="170" y2="120"/><line x1="340" y1="10" x2="340" y2="120"/><line x1="510" y1="10" x2="510" y2="120"/><line x1="595" y1="10" x2="595" y2="120"/></g>
+    <!-- -1 -->
+    <path d="M0,120 L170,20 C230,25 290,95 340,120 L595,120 L680,52" fill="none" stroke="#2f6fd6" stroke-width="2.5"/>
+    <!-- -2 -->
+    <path d="M170,120 C220,95 290,25 340,20 C400,25 460,95 510,120 L595,52 L680,52" fill="none" stroke="#2e9e5b" stroke-width="2.5"/>
+    <!-- -3 -->
+    <path d="M340,120 C390,95 460,25 510,20 L510,20 L595,40 L680,52" fill="none" stroke="#cf3b3b" stroke-width="2.5"/>
+    <g font-size="10.5" font-weight="600">
+      <text x="60" y="14" fill="#2f6fd6">−1 oct fades in</text>
+      <text x="200" y="14" fill="#2e9e5b">−1 → −2</text>
+      <text x="370" y="14" fill="#cf3b3b">−2 → −3</text>
+      <text x="520" y="14" fill="#555">−3 stays; −2, then −1 return</text>
+    </g>
+    <text x="0" y="158" font-size="10" fill="#555">WET knob (SUB)</text>
+  </g>
+</svg>
+<div class="cap">Figure 3. The level of each sub octave over the SUB knob. The crossfades keep the loudness even. With all three on, they are trimmed to about the loudness of one.</div>
+</div>
+<table>
+  <tr><th>SUB knob</th><th>What you hear</th></tr>
+  <tr><td>0 → ¼</td><td>the octave below fades in (the classic sub)</td></tr>
+  <tr><td>¼ → ½</td><td>it slides down to <b>two</b> octaves below</td></tr>
+  <tr><td>½ → ¾</td><td>and on to <b>three</b> octaves below (very deep, felt more than heard on high notes)</td></tr>
+  <tr><td>¾ → ⅞</td><td>−3 stays, −2 comes back in</td></tr>
+  <tr><td>⅞ → full</td><td>−1 comes back too: all three subs stacked</td></tr>
+</table>
+<p class="small">The subs go through the drive, filter and VCA like the voice. On low notes the −3 octave sits below 20 Hz; it is still there and moves the speaker, but you mostly feel it.</p>
+
+<h2>5. NOISE: level, then colour</h2>
+<p>The NOISE (STER knob) <b>fades in white noise over its first half</b>. Past noon the level stays and the knob <b>sweeps through five colours</b>, crossfading smoothly between neighbours at an even loudness. Left and right are two independent noise generators, so the noise is wide and clean, not a mono hiss in the middle.</p>
+<div class="fig">
+<svg viewBox="0 0 760 120" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9c2d0"/></linearGradient>
+    <linearGradient id="cols" x1="0" x2="1">
+      <stop offset="0" stop-color="#b9c2d0"/><stop offset="0.25" stop-color="#e7a6c0"/><stop offset="0.5" stop-color="#a0714f"/><stop offset="0.75" stop-color="#6b6b6b"/><stop offset="1" stop-color="#e5b53a"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(40,10)">
+    <rect x="0" y="20" width="340" height="40" fill="url(#fade)" stroke="#aaa"/>
+    <rect x="340" y="20" width="340" height="40" fill="url(#cols)" stroke="#aaa"/>
+    <g font-size="10.5" font-weight="600" text-anchor="middle">
+      <text x="170" y="14" fill="#555">level: silent → full (white)</text>
+      <text x="340" y="80">WHITE</text><text x="425" y="80">PINK</text><text x="510" y="80">BROWN</text><text x="595" y="80">DUST</text><text x="680" y="80">TONAL</text>
+    </g>
+    <g font-size="10" fill="#555" text-anchor="middle"><text x="0" y="98">0</text><text x="340" y="98">noon</text><text x="680" y="98">full</text></g>
+  </g>
+</svg>
+<div class="cap">Figure 4. The NOISE knob: the first half sets the level, the second half the colour.</div>
+</div>
+<table>
+  <tr><th>Colour</th><th>Sound</th></tr>
+  <tr><td>WHITE</td><td>flat, every frequency equally loud: bright "shhh", hi-hat and breath material</td></tr>
+  <tr><td>PINK</td><td>3 dB less per octave: rain, wind, the most natural-sounding noise</td></tr>
+  <tr><td>BROWN</td><td>6 dB less per octave: rumble, surf, far thunder</td></tr>
+  <tr><td>DUST</td><td>sparse random crackles (about 180 a second, random size and sign): vinyl, embers, rain on a roof</td></tr>
+  <tr><td>TONAL</td><td>noise band-passed <i>at the played note</i>: a breathy, pitched whistle that follows V/OCT and glide (flute breath, wind across a bottle)</td></tr>
+</table>
+<p class="small">The noise goes through the drive, filter and VCA like the voice. With the filter's resonance up, white or pink noise becomes a pitched wind instrument too.</p>
+
+<h2>6. The CLOUD, and what scatter and jitter do</h2>
+<p>The CLOUD is a granular effect on a send (SIZE fader = how much goes in). It records the last second of the sound and plays it back as many short overlapping <b>grains</b>, each one born with its own position, length, pitch, direction and pan, which it keeps for its whole life. The grains go through a reverb tail and some go back into the buffer (feedback). <b>MOOD</b> (TEXTURE fader) sets the whole character in one move:</p>
+<table>
+  <tr><th>MOOD</th><th>Character</th><th>Grains</th><th>Jitter</th></tr>
+  <tr><td>0</td><td>Dark: long, low, the octave below</td><td>420 ms, 6/s</td><td>0.40</td></tr>
+  <tr><td>1/7</td><td>Melancholic: a minor third creeps in</td><td>260 ms, 10/s</td><td>0.35</td></tr>
+  <tr><td>2/7</td><td>Warm: tape-like, close to the note</td><td>170 ms, 14/s</td><td>0.30</td></tr>
+  <tr><td>3/7</td><td>Wash: wide open, all over the second (default)</td><td>360 ms, 18/s</td><td>0.50</td></tr>
+  <tr><td>4/7</td><td>Airy: major third and octaves above</td><td>130 ms, 24/s</td><td>0.40</td></tr>
+  <tr><td>5/7</td><td>Euphoric: shimmer</td><td>95 ms, 30/s</td><td>0.40</td></tr>
+  <tr><td>6/7</td><td>Sparkling: short, bright, restless</td><td>42 ms, 50/s</td><td>0.70</td></tr>
+  <tr><td>1</td><td>Chaotic: tiny grains anywhere, half reversed</td><td>14 ms, 80/s</td><td>0.90</td></tr>
+</table>
+<p>In the FREEZE layer four faders shift the cloud away from what MOOD sets. At the centre of each fader the cloud is exactly as MOOD says:</p>
+<table>
+  <tr><th>FREEZE +</th><th>Parameter</th><th>Bottom ← centre → top</th></tr>
+  <tr><td>POSITION</td><td>grain SIZE</td><td>¼ of MOOD's length ← → 4×</td></tr>
+  <tr><td>DENSITY</td><td>grain DENSITY</td><td>¼ as many grains a second ← → 4×</td></tr>
+  <tr><td>SIZE</td><td>FEEDBACK</td><td>less ← → more; <b>at the very top: FREEZE</b> (the buffer stops recording and the frozen second keeps playing; LED 3 red)</td></tr>
+  <tr><td>TEXTURE</td><td><b>SCATTER</b></td><td>tight ← → everywhere (below)</td></tr>
+</table>
+
+<h3>Jitter: when the grains start</h3>
+<p>The cloud starts grains at a steady average rate, the density (for example 18 a second). <b>Jitter</b> decides how regular those starts are. At jitter 0 they tick like a clock, exactly one every 1/density seconds. At jitter 1 each gap is random, from almost nothing to almost twice the average: the starts fall like raindrops. Jitter also varies each grain's length (up to ±35 %).</p>
+<div class="fig">
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg">
+  <g transform="translate(20,10)">
+    <text x="0" y="22" font-size="11" font-weight="700">jitter 0</text>
+    <line x1="90" y1="30" x2="740" y2="30" stroke="#bbb"/>
+    <g fill="#2f6fd6" opacity="0.55">
+      <rect x="95" y="12" width="70" height="18" rx="9"/><rect x="160" y="12" width="70" height="18" rx="9"/><rect x="225" y="12" width="70" height="18" rx="9"/><rect x="290" y="12" width="70" height="18" rx="9"/><rect x="355" y="12" width="70" height="18" rx="9"/><rect x="420" y="12" width="70" height="18" rx="9"/><rect x="485" y="12" width="70" height="18" rx="9"/><rect x="550" y="12" width="70" height="18" rx="9"/><rect x="615" y="12" width="70" height="18" rx="9"/><rect x="680" y="12" width="60" height="18" rx="9"/>
+    </g>
+    <text x="90" y="48" font-size="10" fill="#555">evenly spaced: at high densities the grain rate itself becomes audible as a buzz or a pitch</text>
+
+    <text x="0" y="92" font-size="11" font-weight="700">jitter 1</text>
+    <line x1="90" y1="100" x2="740" y2="100" stroke="#bbb"/>
+    <g fill="#cf3b3b" opacity="0.5">
+      <rect x="95" y="82" width="80" height="18" rx="9"/><rect x="118" y="78" width="55" height="18" rx="9"/><rect x="230" y="82" width="74" height="18" rx="9"/><rect x="300" y="78" width="60" height="18" rx="9"/><rect x="318" y="82" width="86" height="18" rx="9"/><rect x="470" y="82" width="70" height="18" rx="9"/><rect x="560" y="78" width="52" height="18" rx="9"/><rect x="578" y="82" width="80" height="18" rx="9"/><rect x="600" y="76" width="64" height="18" rx="9"/><rect x="705" y="82" width="35" height="18" rx="9"/>
+    </g>
+    <text x="90" y="118" font-size="10" fill="#555">random gaps and lengths: a smooth, breathing cloud with no rhythm and no buzz</text>
+  </g>
+</svg>
+<div class="cap">Figure 5. Grain starts over time (each bar is a grain). Same density, different jitter.</div>
+</div>
+<p>Every MOOD has its own jitter (the table above). You can change it in two places:</p>
+<div class="box"><b>JITTER (hold DISP, move TUNE).</b> Jitter on its own. At the centre the cloud uses MOOD's jitter. Turned left, the grain starts become more and more regular, down to a steady clock at the far left: rhythmic, and at high densities a buzz or a pitch. Turned right, they become more random, up to fully random at the far right: a smooth, breathing cloud with no rhythm.</div>
+<p>The <b>SCATTER</b> fader (FREEZE + TEXTURE) also scales jitter, together with two other kinds of randomness. JITTER acts after SCATTER, so its two ends always give a clock or full randomness.</p>
+
+<h3>SCATTER (FREEZE + TEXTURE): three kinds of randomness at once</h3>
+<p>SCATTER widens or tightens the cloud in three ways together. The fader's centre is MOOD's own setting:</p>
+<table>
+  <tr><th>What it scales</th><th>What that means</th><th>Bottom</th><th>Centre</th><th>Top</th></tr>
+  <tr><td>Spray</td><td>how far back in the 1-second buffer grains may start reading, around a slowly drifting centre</td><td>0: every grain reads the same moment (an echo-like, focused sound)</td><td>as MOOD</td><td>2×: the whole second, smeared</td></tr>
+  <tr><td>Width</td><td>how far left / right grains are panned</td><td>0.3×: narrow</td><td>as MOOD</td><td>up to full width</td></tr>
+  <tr><td>Jitter</td><td>start-time and length randomness (above)</td><td>0.5×: more regular, rhythmic</td><td>as MOOD</td><td>1.5×: more random</td></tr>
+</table>
+<div class="box"><b>In practice.</b> SCATTER down gives a <b>tight</b> cloud: grains read the same spot, centred and nearly in time, so it sounds like a stuttering, pitch-shifted echo of what you just played. SCATTER up gives a <b>diffuse</b> cloud: grains pull from anywhere in the last second, spread wide and fall at random, so the notes melt into a texture. Pair a high SCATTER with a long DECAY and the Wash or Euphoric mood for pads; pair a low SCATTER with Sparkling for glitchy, rhythmic echoes.</div>
+<p class="small">The cloud also listens. Every note fires a small burst of grains from the newest sound (the echo of the attack); sustained playing makes the cloud denser and blooms the feedback; and plucky playing nudges MOOD slightly brighter, held notes slightly darker.</p>

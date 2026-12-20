@@ -34,11 +34,12 @@ struct Controls {
   float value[CONTROL_LAST];  // 0..1, knob + CV where summed in hardware
   float size_cv;              // SIZE / TEXTURE jacks, -1..1 (separate ADC)
   float texture_cv;
-  float reso_raw;             // the WET CV channel, offset removed, + = positive volts
+  float preset_cv;            // the WET CV jack (preset recall), 0 = nothing patched
   float voct_raw;             // the V/OCT ADC value 0..1 (for calibration)
   float note;                 // calibrated V/OCT in semitones (0 V = 0)
   bool trigger;               // TRIG jack rising edge in this block
   bool hold;                  // FREEZE jack high
+  bool gate;                  // TRIG jack high
 };
 
 class CvReader {

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include "monsoon/dsp/engine.h"
 #include "monsoon/dsp/cloud.h"
+#include "monsoon/settings.h"
 #include "monsoon/dsp/voices/bank.h"
 #include "test/wav.h"
 
@@ -38,14 +39,14 @@ struct Scenario {
 
 static const Scenario kScenarios[] = {
   // MOOD tour on a pad (strings) and a pluck (plinky).
-  { "pad_m0_dark", "Pad, MOOD 0: dark", 7, PAD, 0.45f, 0.00f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m1_melancholic", "Pad, MOOD 1: melancholic", 7, PAD, 0.45f, 1/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m2_warm", "Pad, MOOD 2: warm", 7, PAD, 0.45f, 2/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m3_wash", "Pad, MOOD 3: wash (the Blade Runner scatter)", 7, PAD, 0.45f, 3/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m4_airy", "Pad, MOOD 4: airy", 7, PAD, 0.45f, 4/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m5_euphoric", "Pad, MOOD 5: euphoric", 7, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m6_sparkling", "Pad, MOOD 6: sparkling", 7, PAD, 0.45f, 6/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
-  { "pad_m7_chaotic", "Pad, MOOD 7: chaotic", 7, PAD, 0.45f, 1.0f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m0_dark", "Pad, MOOD 0: dark", 2, PAD, 0.45f, 0.00f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m1_melancholic", "Pad, MOOD 1: melancholic", 2, PAD, 0.45f, 1/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m2_warm", "Pad, MOOD 2: warm", 2, PAD, 0.45f, 2/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m3_wash", "Pad, MOOD 3: wash (the Blade Runner scatter)", 2, PAD, 0.45f, 3/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m4_airy", "Pad, MOOD 4: airy", 2, PAD, 0.45f, 4/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m5_euphoric", "Pad, MOOD 5: euphoric", 2, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m6_sparkling", "Pad, MOOD 6: sparkling", 2, PAD, 0.45f, 6/7.f, -1, .5f, .5f, .5f, .5f, -1, 12 },
+  { "pad_m7_chaotic", "Pad, MOOD 7: chaotic", 2, PAD, 0.45f, 1.0f, -1, .5f, .5f, .5f, .5f, -1, 12 },
   { "pluck_m0_dark", "Pluck, MOOD 0: dark", 0, PLUCK, 0.5f, 0.00f, -1, .5f, .5f, .5f, .5f, -1, 10 },
   { "pluck_m1_melancholic", "Pluck, MOOD 1: melancholic", 0, PLUCK, 0.5f, 1/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
   { "pluck_m2_warm", "Pluck, MOOD 2: warm", 0, PLUCK, 0.5f, 2/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
@@ -55,58 +56,59 @@ static const Scenario kScenarios[] = {
   { "pluck_m6_sparkling", "Pluck, MOOD 6: sparkling", 0, PLUCK, 0.5f, 6/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
   { "pluck_m7_chaotic", "Pluck, MOOD 7: chaotic", 0, PLUCK, 0.5f, 1.0f, -1, .5f, .5f, .5f, .5f, -1, 10 },
   // The one-knob journey: MOOD swept from 0 to 1 under a held pad and a lead.
-  { "sweep_pad", "MOOD swept 0 → 1 under a pad (Strings)", 7, PAD, 0.45f, 0.0f, 1.0f, .5f, .5f, .5f, .5f, -1, 30 },
-  { "sweep_lead", "MOOD swept 0 → 1 under a lead (Supersaw)", 6, LEAD, 0.45f, 0.0f, 1.0f, .5f, .5f, .5f, .5f, -1, 30 },
+  { "sweep_pad", "MOOD swept 0 → 1 under a pad (Strings)", 2, PAD, 0.45f, 0.0f, 1.0f, .5f, .5f, .5f, .5f, -1, 30 },
+  { "sweep_lead", "MOOD swept 0 → 1 under a lead (Supersaw)", 2, LEAD, 0.45f, 0.0f, 1.0f, .5f, .5f, .5f, .5f, -1, 30 },
   // Voices through the wash.
-  { "wash_supersaw", "Blade Runner: Supersaw lead in the wash, wide scatter", 6, LEAD, 0.5f, 3/7.f, -1, .6f, .5f, .55f, .8f, -1, 16 },
-  { "wash_unison", "Unison pad in the wash, long grains", 3, PAD, 0.45f, 3/7.f, -1, .8f, .5f, .6f, .6f, -1, 14 },
-  { "wash_phase_drone", "Phase drone in the wash, more density", 5, DRONE, 0.4f, 0.4f, -1, .5f, .75f, .55f, .7f, -1, 14 },
+  { "wash_supersaw", "Blade Runner: Supersaw lead in the wash, wide scatter", 2, LEAD, 0.5f, 3/7.f, -1, .6f, .5f, .55f, .8f, -1, 16 },
+  { "wash_unison", "Unison pad in the wash, long grains", 2, PAD, 0.45f, 3/7.f, -1, .8f, .5f, .6f, .6f, -1, 14 },
+  { "wash_phase_drone", "Phase drone in the wash, more density", 1, DRONE, 0.4f, 0.4f, -1, .5f, .75f, .55f, .7f, -1, 14 },
   // Other settings.
-  { "shimmer_give", "Give pad, euphoric with feedback up (shimmer)", 8, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .8f, .5f, -1, 14 },
+  { "shimmer_give", "Give pad, euphoric with feedback up (shimmer)", 3, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .8f, .5f, -1, 14 },
   { "freeze_pluck", "Pluck, wash, frozen after 4 s (feedback to the top)", 0, PLUCK, 0.5f, 3/7.f, -1, .5f, .5f, .5f, .6f, 4.0f, 12 },
   { "scatter_min_pluck", "Pluck, airy, scatter at 0 (tight, narrow)", 0, PLUCK, 0.5f, 4/7.f, -1, .5f, .5f, .5f, 0.0f, -1, 10 },
   { "scatter_max_pluck", "Pluck, airy, scatter at max (spread everywhere)", 0, PLUCK, 0.5f, 4/7.f, -1, .5f, .5f, .5f, 1.0f, -1, 10 },
-  { "acid_sparkling", "Acid line, sparkling, short grains", 2, ACID, 0.45f, 6/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
-  { "acid_dark_dense", "Acid line, dark, dense small grains", 2, ACID, 0.45f, 0.05f, -1, .25f, .9f, .5f, .5f, -1, 10 },
+  { "acid_sparkling", "Acid line, sparkling, short grains", 1, ACID, 0.45f, 6/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
+  { "acid_dark_dense", "Acid line, dark, dense small grains", 1, ACID, 0.45f, 0.05f, -1, .25f, .9f, .5f, .5f, -1, 10 },
   { "moog_melancholic", "Moog lead, melancholic", 1, LEAD, 0.45f, 1/7.f, -1, .5f, .5f, .5f, .5f, -1, 14 },
-  { "trio_chaotic_freeze", "Trio plucks, chaotic, frozen after 3 s", 4, PLUCK, 0.5f, 1.0f, -1, .5f, .5f, .5f, .5f, 3.0f, 10 },
-  { "freeze_toggle_pad", "Stress: wash pad, freeze toggled every 0.7 s", 7, PAD, 0.45f, 3/7.f, -1, .5f, .5f, .5f, .5f, -2.0f, 12 },
-  { "freeze_toggle_shimmer", "Stress: euphoric pad, freeze toggled every 0.45 s", 3, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .5f, .5f, -3.0f, 10 },
-  { "lofi_warm", "Lofi plucks, warm", 9, PLUCK, 0.5f, 2/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
+  { "trio_chaotic_freeze", "Trio plucks, chaotic, frozen after 3 s", 0, PLUCK, 0.5f, 1.0f, -1, .5f, .5f, .5f, .5f, 3.0f, 10 },
+  { "freeze_toggle_pad", "Stress: wash pad, freeze toggled every 0.7 s", 2, PAD, 0.45f, 3/7.f, -1, .5f, .5f, .5f, .5f, -2.0f, 12 },
+  { "freeze_toggle_shimmer", "Stress: euphoric pad, freeze toggled every 0.45 s", 2, PAD, 0.45f, 5/7.f, -1, .5f, .5f, .5f, .5f, -3.0f, 10 },
+  { "lofi_warm", "Lofi plucks, warm", 0, PLUCK, 0.5f, 2/7.f, -1, .5f, .5f, .5f, .5f, -1, 10 },
 };
 
 static void SetupPatch(const Scenario& s, Patch* p) {
   InitPatch(p);
   p->voice = s.voice;
+  LoadVoiceDefaults(p, s.voice);
   p->p[P_CLOUD_SEND] = 0.0f;  // the engine's own cloud stays silent
   p->p[P_SUB] = 0.15f;
   p->p[P_RESONANCE] = 0.25f;
   switch (s.pattern) {
     case PAD:
-      p->p[P_ATTACK] = 0.6f; p->p[P_DECAY] = 0.75f;
-      p->p[P_CUTOFF] = 0.55f; p->p[P_ENV_DEPTH] = 0.62f;
-      p->p[P_TIMBRE] = 0.4f; p->p[P_COLOR] = 0.5f;
+      p->p[P_ENVELOPE] = 0.75f;
+      p->p[P_CUTOFF] = 0.55f; p->p[P_ENV_DEPTH] = 0.18f;
+      p->p[P_VOICE_1] = 0.4f; p->p[P_VOICE_2] = 0.5f;
       break;
     case PLUCK:
-      p->p[P_ATTACK] = 0.0f; p->p[P_DECAY] = 0.32f;
-      p->p[P_CUTOFF] = 0.45f; p->p[P_ENV_DEPTH] = 0.8f;
-      p->p[P_TIMBRE] = 0.3f; p->p[P_COLOR] = 0.4f;
+      p->p[P_ENVELOPE] = 0.125f;
+      p->p[P_CUTOFF] = 0.45f; p->p[P_ENV_DEPTH] = 0.45f;
+      p->p[P_VOICE_1] = 0.3f; p->p[P_VOICE_2] = 0.4f;
       break;
     case ACID:
-      p->p[P_ATTACK] = 0.0f; p->p[P_DECAY] = 0.25f;
-      p->p[P_CUTOFF] = 0.3f; p->p[P_ENV_DEPTH] = 0.9f;
+      p->p[P_ENVELOPE] = 0.06f;
+      p->p[P_CUTOFF] = 0.3f; p->p[P_ENV_DEPTH] = 0.60f;
       p->p[P_RESONANCE] = 0.7f; p->p[P_SUB] = 0.0f;
-      p->p[P_TIMBRE] = 0.2f;
+      p->p[P_VOICE_1] = 0.2f;
       break;
     case LEAD:
-      p->p[P_ATTACK] = 0.3f; p->p[P_DECAY] = 0.65f;
-      p->p[P_CUTOFF] = 0.55f; p->p[P_ENV_DEPTH] = 0.6f;
-      p->p[P_GLIDE] = 0.35f; p->p[P_TIMBRE] = 0.5f;
+      p->p[P_ENVELOPE] = 0.625f;
+      p->p[P_CUTOFF] = 0.55f; p->p[P_ENV_DEPTH] = 0.15f;
+      p->p[P_GLIDE] = 0.35f; p->p[P_VOICE_1] = 0.5f;
       break;
     case DRONE:
-      p->p[P_ATTACK] = 0.7f; p->p[P_DECAY] = 0.9f;
-      p->p[P_CUTOFF] = 0.5f; p->p[P_ENV_DEPTH] = 0.55f;
-      p->p[P_TIMBRE] = 0.6f; p->p[P_COLOR] = 0.6f;
+      p->p[P_ENVELOPE] = 0.75f;
+      p->p[P_CUTOFF] = 0.5f; p->p[P_ENV_DEPTH] = 0.08f;
+      p->p[P_VOICE_1] = 0.6f; p->p[P_VOICE_2] = 0.6f;
       break;
   }
 }
@@ -175,6 +177,7 @@ int main(int argc, char** argv) {
       last_step = step;
       if (ei.trigger) onsets.push_back(WL.size());
       ei.hold = gate && (s.pattern == PAD || s.pattern == LEAD || s.pattern == DRONE);
+      ei.gate = gate;
       ei.resonance = patch.p[P_RESONANCE];
       engine.Process(patch, ei, in, out, kCodecBlockSize);
 
@@ -190,6 +193,7 @@ int main(int argc, char** argv) {
       cc.size = s.size;
       cc.density = s.density;
       cc.scatter = s.scatter;
+      cc.reverb_hp = 0.0f;
       cc.feedback = s.freeze_at >= 0 && t >= s.freeze_at ? 1.0f : s.feedback;
       if (s.freeze_at < -1.5f) {
         float period = s.freeze_at < -2.5f ? 0.45f : 0.7f;

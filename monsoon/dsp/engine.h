@@ -1,9 +1,8 @@
 // Monsoon-LNX: the synth engine.
 //
-//   voice (stereo) + sub + noise + input (pre) -> drive -> filter -> VCA
-//   -> width -> + input (post) = dry
-//   dry -> delay send -> ping-pong delay ; dry + delay -> reverb send -> Oliverb
-//   dry + returns -> limiter -> out
+//   voice (stereo) + noise (stereo, 5 colours) + sub (-1/-2/-3 oct)
+//   + input (pre) -> drive -> filter -> VCA -> width -> + input (post) = dry
+//   dry -> CLOUD send (granular + its reverb tail) ; dry + return -> limiter
 //
 // Audio runs at 48 kHz in codec blocks of 24 frames; the envelope (the
 // MicroBraids-LNX code, made for a 4 kHz block rate) runs once per sub-block
@@ -18,10 +17,12 @@
 #include "monsoon/patch.h"
 #include "monsoon/dsp/env/asym.h"
 #include "monsoon/dsp/env/envelope.h"
+#include "monsoon/dsp/env/envelope_morph.h"
 #include "monsoon/dsp/env/envelope_shapes.h"
 #include "monsoon/dsp/filter.h"
 #include "monsoon/dsp/cloud.h"
 #include "monsoon/dsp/fx.h"
+#include "monsoon/dsp/noise.h"
 #include "monsoon/dsp/voice.h"
 
 namespace monsoon {
@@ -34,7 +35,8 @@ struct EngineInput {
   float note;      // from V/OCT (calibrated), before transpose and glide
   bool trigger;    // a new note in this block (TRIG jack or FREEZE tap)
   bool hold;       // FREEZE jack high: the envelope holds at its peak
-  float resonance; // the live resonance (knob mod or FREEZE + TUNE)
+  bool gate;       // TRIG jack high (the voices' gate; HOLD and taps add to it)
+  float resonance; // the live resonance (FREEZE + TUNE)
 };
 
 struct EngineMeters {
@@ -84,6 +86,7 @@ class Engine {
                       bool trigger, const clouds::ShortFrame* in,
                       float* l, float* r, size_t size);
   uint16_t RenderEnvelope(const Patch& patch, bool trigger, bool hold);
+  static void SubGains(float knob, float* gains);
 
   Voice* voice_;
   uint8_t voice_index_;
@@ -97,13 +100,16 @@ class Engine {
   Cloud cloud_;
   Limiter limiter_;
   stmlib::DCBlocker dc_[2];
+  stmlib::DCBlocker voice_dc_[2];  // 10 Hz, on the voice before the VCA
 
   float note_;          // after glide
   float vca_;           // the VCA gain at the end of the last sub-block
+  // SUB: three sines -1/-2/-3 octaves from one phase (phase locked).
   float sub_phase_;
-  uint32_t rng_;
-  float noise_lp_;
-  float in_lp_;
+  float sub_gain_[3];   // the gains at the end of the last sub-block
+  // NOISE: two independent streams (L/R) and the state of the colours.
+  NoiseSource noise_;
+  int32_t gate_hold_;   // sub-blocks the gate stays high after a trigger
 
   EngineMeters meters_;
   int32_t guard_count_;

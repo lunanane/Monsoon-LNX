@@ -19,7 +19,7 @@ static const Transformation kTransformations[ADC_CHANNEL_LAST] = {
   { false, 0.05f },  // ADC_PITCH_POTENTIOMETER (TUNE)
   { false, 1.0f },   // ADC_V_OCT_CV
   { false, 0.1f },   // ADC_WET_POTENTIOMETER
-  { false, 0.1f },   // ADC_WET_CV (resonance with the mod)
+  { false, 0.1f },   // ADC_WET_CV (preset CV)
   { true, 0.1f },    // ADC_STEREO_POTENTIOMETER_CV
   { true, 0.1f },    // ADC_FEEDBACK_POTENTIOMETER_CV
   { true, 0.1f },    // ADC_REVERB_POTENTIOMETER_CV
@@ -35,7 +35,7 @@ void CvReader::Init(const Calibration* calibration) {
   note_ = 0.0f;
   for (int i = 0; i < CONTROL_LAST; ++i) controls_.value[i] = 0.0f;
   controls_.note = 0.0f;
-  controls_.trigger = controls_.hold = false;
+  controls_.trigger = controls_.hold = controls_.gate = false;
   adc_.Convert();
 }
 
@@ -53,7 +53,7 @@ void CvReader::Read() {
   Controls& k = controls_;
   k.size_cv = c.size_cv_offset - smoothed_[ADC_SIZE_CV];
   k.texture_cv = c.texture_cv_offset - smoothed_[ADC_TEXTURE_CV];
-  k.reso_raw = 0.5f - smoothed_[ADC_WET_CV];
+  k.preset_cv = c.preset_cv_offset - smoothed_[ADC_WET_CV];
   k.value[CONTROL_TUNE] = Clamp01(smoothed_[ADC_PITCH_POTENTIOMETER]);
   k.value[CONTROL_POSITION] = Clamp01(smoothed_[ADC_POSITION_POTENTIOMETER_CV]);
   k.value[CONTROL_DENSITY] = Clamp01(smoothed_[ADC_DENSITY_POTENTIOMETER_CV]);
@@ -78,6 +78,7 @@ void CvReader::Read() {
   gate_input_.Read();
   k.trigger = gate_input_.trigger_rising_edge();
   k.hold = gate_input_.freeze();
+  k.gate = gate_input_.gate();
   adc_.Convert();
 }
 

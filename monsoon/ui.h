@@ -3,18 +3,26 @@
 // Buttons: DISP (top left), SAVE (top right), FREEZE (the big lit one).
 //
 //  PLAY            the panel as printed (patch.h, PLAY layer).
-//  hold DISP       + move a control: the DISP layer (envelope curves, AMOD,
-//                  timbre, color, width, drive). Controls change relatively.
-//  hold FREEZE     + move a control: the FREEZE layer (transpose, delay,
-//                  reverb, filter type, VCA depth, input level/route).
+//  hold FREEZE     + TUNE: resonance; + WET / STER / FBK / RVB: the voice's
+//                  parameters 2..5 (1 is the DENSITY fader). Relative.
+//  hold DISP       + TUNE / WET / STER: JITR, AMOD amount, drive + width;
+//                  + SIZE: the cloud reverb's high-pass. While a layer is
+//                  edited the LEDs show the value in 12 steps (each LED
+//                  off / green / yellow / red, left to right).
 //  tap DISP / SAVE voice select: previous / next voice (LEDs show it, the
 //                  sound does not change); tap FREEZE = OK, applies it.
-//  long DISP (1 s) LOAD: DISP / SAVE step the 16 slots, FREEZE loads.
-//  long SAVE (1 s) SAVE: same navigation, FREEZE writes the slot.
-//  hold FREEZE     + tap DISP / SAVE: envelope select (AD + 15 shapes); the
-//                  choice is applied when FREEZE is released.
+//  long DISP (1 s) LOAD: DISP / SAVE step the 16 slots, FREEZE loads the
+//                  slot's voice and voice parameters (nothing else).
+//  long SAVE (1 s) SAVE: same navigation, FREEZE writes the slot and the
+//                  WET CV with it.
+//  WET CV jack     preset CV: a still CV recalls the slot saved at it; the
+//                  voice parameters glide there over 8 s.
+//  hold FREEZE     + tap DISP: next envelope (MRPH + 15 shapes, wraps around).
+//  hold FREEZE     + tap SAVE: next AMOD mode (9, wraps around). Both apply at
+//                  once (the LEDs show the choice) and are saved on release.
+//  long FREEZE     (0.6 s, alone) shows the envelope.
 //  tap FREEZE      (nothing open) a manual trigger.
-//  DISP + SAVE 2 s calibration (V/OCT at 1 V and 3 V, IN LEVEL range).
+//  DISP + SAVE 2 s calibration (V/OCT at 1 V and 3 V; CV zeros).
 //
 // After a layer or a preset load the PLAY controls are parked: a control takes
 // over its parameter again only once it passes the parameter's value.
@@ -53,6 +61,7 @@ enum UiMode {
   MODE_LOAD,
   MODE_SAVE,
   MODE_ENV_SELECT,
+  MODE_AMOD_SELECT,
   MODE_CALIBRATE,
 };
 
@@ -88,7 +97,9 @@ class Ui {
   void OnLongPress(uint8_t button);
   void OnFreezeRelease();
   void UpdateParameters();
-  void UpdateCalibration();
+  void UpdatePresetCv();
+  void RecallVoice(uint8_t slot, bool morph);
+  void StopGlide(int8_t id);
   void PaintLeds();
   void ShowIndex(uint8_t index, bool on);
   void ParkAll();
@@ -115,7 +126,6 @@ class Ui {
   float last_[CONTROL_LAST];
   bool caught_[CONTROL_LAST];
   bool active_[CONTROL_LAST];  // moved past the threshold since the button went down
-  bool reso_caught_;
   int8_t last_moved_param_;
   uint32_t last_moved_time_;
 
@@ -129,7 +139,16 @@ class Ui {
 
   uint8_t cal_step_;
   float cal_c1_;
-  float cal_min_, cal_max_;
+  // Preset CV (WET jack): stillness detection, the slot it points at, and
+  // the glide of the voice controls towards a recalled slot.
+  float pcv_ref_;
+  uint16_t pcv_still_;
+  int8_t pcv_slot_;
+  float glide_from_[5];
+  float glide_to_[5];
+  bool gliding_[5];
+  uint32_t glide_time_;
+  uint32_t recall_show_;  // ms the recalled slot stays on the LEDs
   uint32_t both_time_;
 
   uint32_t tick_;

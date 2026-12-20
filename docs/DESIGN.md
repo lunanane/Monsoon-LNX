@@ -1,12 +1,17 @@
-# Monsoon-LNX: design (as built, 2026-12-18)
+# Monsoon-LNX: design (as built, 2026-12-19)
 
 This is a rebuild of the Jak Plugg Monsoon firmware, a 12HP Clouds variant, as a **stereo synth voice** with
-selectable voices. The voice has a two-point AD envelope with curves, filter, sub, noise and glide, mixes in the
+32 selectable voices (10 Monsoon voices and the 22 Plaits engines), each with its full parameter set in a
+VOICE layer. The voice has a two-point AD envelope with curves, filter, a three-octave sub, five-colour
+stereo noise and glide, mixes in the
 two audio inputs, sends into one granular effect (the CLOUD, true to the module's Clouds heritage), and keeps
 presets the way MicroBraids-LNX does.
 
-Status: **built, not yet tried on hardware.** The firmware links (112 KB) and every voice renders through the
-whole engine in the host test. Building and installing are in section 5.
+Status: the 2026-12-18 build was tried on hardware (the CLOUD and the shift layers confirmed working). The
+2026-12-19 build adds the VOICE layer, the Plaits voices, the new SUB and NOISE: it links (356 KB) and
+every voice passes the host tests; not yet tried on hardware. The user manual is
+[Monsoon-LNX_manual.pdf](Monsoon-LNX_manual.pdf) (source: `docs/manual/`, `python tools/make_manual.py`).
+Building and installing are in section 5.
 
 ## 1. The hardware: verified facts
 
@@ -57,9 +62,9 @@ channel and puts resonance on FREEZE + TUNE instead.
 ```
             V/OCT + transpose + glide
                      |
-   VOICE (stereo, selectable) --+
-   SUB (sine -1 oct) ----+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
-   NOISE (white) ----------+      ^ cutoff + env*depth   ^ amp env     |
+   VOICE (stereo, 32) -> DC block -+
+   SUB (sines -1/-2/-3) ---+--> DRIVE --> FILTER (L/R) --> VCA (L/R) --+--> OUT L/R
+   NOISE (stereo, 5 col.) -+      ^ cutoff + env*depth   ^ amp env     |
    IN L / IN R (fixed gain) ----+                                           +--> CLOUD send (SIZE) ---+--> OUT L/R
                                                                                  MOOD (TEXTURE)
 ```
@@ -136,10 +141,11 @@ sparkling and chaotic moods, whose sharp edges are the grains' content.
 
 | Item | Size |
 |---|---|
-| Firmware (flash) | 126 KB of the 992 KB application area; the Plinky wavetables are 35 KB of it |
+| Firmware (flash) | 356 KB of the 992 KB application area (Plaits ~229 KB, Plinky wavetables 35 KB) |
 | Cloud buffer, 1 s mono, 16 bit | 96 KB SRAM |
 | Cloud reverb, 32K x 16 bit | 64 KB, all of the CCM |
-| Everything else (voices, filter, envelopes, UI) | about 9 KB SRAM; about 22 KB left for the stack |
+| Voice arena (one voice at a time, Plaits buffer included) | 16.9 KB SRAM |
+| Everything else (engine, settings, UI) | about 7 KB SRAM; 11.4 KB left; worst-case stack 3.1 KB |
 
 - **Sample rate:** 48 kHz. Codec blocks of 24 frames, cut into two sub-blocks of 12, so the envelope code from
   MicroBraids-LNX runs at exactly 4 kHz as it was written for.
@@ -171,8 +177,8 @@ Conventions:
 | Fader DENSITY | **DECAY**: point 2 of the envelope (the time scale T for the shapes) | DENSITY jack, summed |
 | Fader SIZE | **CLOUD send**: how much of the voice goes into the granular cloud | SIZE jack, added to the fader |
 | Fader TEXTURE | **MOOD**: the cloud's whole character, dark → chaotic (2.1) | TEXTURE jack, added to the fader |
-| WET (small) | **SUB** level, sine one octave down | – (its jack carries resonance) |
-| STER (small) | **NOISE** level | STER jack, summed |
+| WET (small) | **SUB**: sines 1, 2, 3 octaves down, phase locked from one phase. 0–¼ fades in −1, ¼–½ crossfades −1→−2, ½–¾ −2→−3 (equal power), ¾–⅞ adds −2 back, ⅞–1 adds −1 back (stack trimmed to ~one sine's loudness) | – (its jack carries resonance) |
+| STER (small) | **NOISE** (`monsoon/dsp/noise.h`): 0–½ fades white in (squared); ½–1 crossfades WHITE → PINK → BROWN → DUST → TONAL (band-pass at the note, Q 10) at even loudness; L/R independent generators | STER jack, summed |
 | FBK (small) | **GLIDE** time | FBK jack, summed |
 | RVB (small) | **ENV DEPTH**, bipolar: centre = 0, right opens (+6 oct), left closes (the "anti" filter envelope) | RVB jack, summed |
 | TRIG jack | trigger: starts the envelope | – |
@@ -185,11 +191,11 @@ On a unit **without** the IN LEVEL mod, resonance is FREEZE + TUNE (calibration 
 
 | Control | Function |
 |---|---|
-| TUNE | **AMOD mode** of the envelope: LAG, SPLT, WOBL, SLOW, FLUT, FOLD, STEP, INVR, BALL (MicroBraids-LNX `asym.h`) |
+| TUNE | cloud **JITTER**: grain-onset randomness around MOOD's (after SCATTER): 0 = a clock, 0.5 = as MOOD says, 1 = fully random (`P_CLOUD_JITTER`) |
 | Fader POSITION | **attack curve**: log ↔ linear ↔ exponential |
 | Fader DENSITY | **decay curve** |
 | Fader SIZE | **punch**: the transient boost of the MicroBraids-LNX AD |
-| Fader TEXTURE | **ASYM amount** of the AMOD mode (0 = plain envelope) |
+| Fader TEXTURE | **ASYM amount** of the AMOD mode (0 = plain envelope). The mode (LAG, SPLT, WOBL, SLOW, FLUT, FOLD, STEP, INVR, BALL, MicroBraids-LNX `asym.h`) is picked with FREEZE + tap SAVE (3.5) |
 | WET | voice **TIMBRE** |
 | STER | voice **COLOR** |
 | FBK | stereo **width** (M/S, 0–200 %) |
@@ -209,6 +215,16 @@ On a unit **without** the IN LEVEL mod, resonance is FREEZE + TUNE (calibration 
 | FBK | **input level** (IN L / IN R) |
 | RVB | **input routing**: pre-filter (enveloped) ↔ post-VCA (always heard) |
 
+### 3.3b Hold SAVE: the VOICE layer
+
+| Control | Function |
+|---|---|
+| WET / STER | voice TIMBRE / COLOR (the same as DISP + WET / STER) |
+| TUNE, POSITION, DENSITY, SIZE, TEXTURE, FBK, RVB | the voice's extra parameters x0..x6 (`P_VOICE_X0..6`); per-voice meaning in section 4 and in each voice header |
+
+The layer engages when a control moves while SAVE is held (before the 1 s SAVE long press). Selecting a
+different voice loads that voice's defaults (`GetVoiceDefaults`); the LED bar is red.
+
 ### 3.4 Buttons: voice, presets, envelope
 
 | Action | Result |
@@ -216,7 +232,9 @@ On a unit **without** the IN LEVEL mod, resonance is FREEZE + TUNE (calibration 
 | **Tap DISP / SAVE** | **voice select**: previous / next voice. The LEDs show the candidate; the sound does not change yet. **FREEZE = OK.** Leaves after 8 s without a tap. |
 | **Hold DISP 1 s** | **LOAD**: DISP / SAVE taps step through the 16 slots (used slots blink slowly, empty ones flicker). **FREEZE = OK** loads the slot. Hold DISP again to leave. |
 | **Hold SAVE 1 s** | **SAVE**: the same navigation, the LEDs blink fast. **FREEZE = OK** writes the slot (red flash). Hold SAVE again to leave. |
-| **Hold FREEZE + tap DISP / SAVE**, or **hold FREEZE 0.6 s** | **envelope select**: DISP / SAVE step through AD + the 15 MicroBraids-LNX shapes (PUNCH, STACK, CLAP, BOUNCE, GHOST, BLOOM, GATE, BELL, HUMP, SWELL, STAIRS, VIBE, LOOP, RANDOM, GLITCH). **Releasing FREEZE selects.** |
+| **Hold FREEZE + tap DISP** | **next envelope**: AD + the 15 MicroBraids-LNX shapes (PUNCH, STACK, CLAP, BOUNCE, GHOST, BLOOM, GATE, BELL, HUMP, SWELL, STAIRS, VIBE, LOOP, RANDOM, GLITCH), wrapping. Applied at once; FREEZE's release saves. |
+| **Hold FREEZE + tap SAVE** | **next AMOD mode** (9, wrapping; `P_AMOD` set to the zone centre). Applied at once; FREEZE LED blinks fast. |
+| **Hold FREEZE 0.6 s** | shows the current envelope |
 | **Tap FREEZE** (nothing open) | manual trigger |
 | **Hold DISP + SAVE 2 s** | calibration (3.6) |
 
@@ -230,9 +248,9 @@ load, the PLAY controls are parked and pick up (3 above).
 |---|---|
 | PLAY | LED 1 = amp envelope, LED 2 = filter envelope, LED 3 = cloud return (red while frozen), LED 4 = output (red = limiter working) |
 | A layer value being edited | a bar over the 4 LEDs: green for DISP, yellow for FREEZE (FREEZE LED on) |
-| Voice / slot / envelope select | the index: LED = index mod 4, colour = bank: green 1–4, yellow 5–8, red 9–12, red/green alternating 13–16 |
+| Voice / slot / envelope / AMOD select | the index: LED = index mod 4, colour = bank: green 1–4, yellow 5–8, red 9–12, red/green alternating 13–16; voices 17–32 the same, blinking |
 | Confirmation | all LEDs flash green (load, voice, envelope) or red (save) |
-| FREEZE LED | follows the amp envelope; steady in envelope select, blinking in SAVE |
+| FREEZE LED | follows the amp envelope; steady in envelope select, blinking fast in AMOD select and SAVE |
 
 ### 3.6 Calibration (hold DISP + SAVE 2 s)
 
@@ -263,6 +281,20 @@ All voices are clean-room or MIT; nothing from Elektron firmware. Each passes a 
 The voices drop their own filter and envelope; Monsoon's shared filter, envelope and VCA follow all of them.
 Select LP24 for the MOOG / ACID ladder character, LPG for the Plinky one.
 
+Each voice also takes seven extras x0..x6 in the VOICE layer (3.3b): reinstated parameters of the originals
+(ring mod, line 2, sweeps, arpeggio, square subs, BOW, vibrato, FM envelope ...) plus DRIFT / LFO / phase reset
+where natural. With the defaults every voice renders as before (bit-identical or within 4e-7), except MOOG
+hard sync, whose slave edges are now band-limited (a fix: aliasing -22..-33 dB -> -45..-60 dB). The full
+tables are in the voice headers and the manual.
+
+**Plaits (voices 11–32):** the 22 engines of Plaits 1.2 (`plaits/`, © Emilie Gillet, MIT; see NOTICE.md),
+wrapped by `monsoon/dsp/voices/plaits_voice.*`: TIMBRE, COLOR = MORPH, x0 HARMONICS, x1/x2/x3 the internal
+envelope's FM / TIMBRE / MORPH amounts (bipolar), x4 its decay, x5 OUT↔AUX (centre = stereo), x6 accent. No
+Plaits LPG (Monsoon's filter and VCA follow). Six-op: HARMONICS walks all 96 built-in patches.
+
+**RAM:** all voices share one arena (`bank.cc`, 16.9 KB): selecting a voice constructs it there, so only one
+voice exists. Plaits' 16 KB engine buffer lives in it.
+
 ## 5. Building and installing
 
 ```
@@ -277,8 +309,13 @@ python tools/qpsk_encode.py build/monsoon/monsoon.bin        # -> build/monsoon/
   level, wait for the LEDs to stop. `tools/qpsk_encode.py` is a Python 3 port of the bootloader's encoder;
   its output was decoded back to the exact .bin.
 - **Host tests:** `g++ -O2 -ffast-math -std=gnu++14 -I. -DTEST test/engine/render_engine.cc
-  monsoon/dsp/engine.cc monsoon/dsp/voices/bank.cc stmlib/dsp/units.cc stmlib/utils/random.cc`, writes one WAV
-  per voice to `build/test/`.
+  monsoon/dsp/engine.cc monsoon/dsp/voices/bank.cc monsoon/dsp/voices/plaits_voice.cc plaits/plaits_resources.cc
+  plaits/dsp/*/*.cc stmlib/dsp/units.cc stmlib/utils/random.cc`, writes one WAV per voice and the SUB / NOISE
+  sweeps to `build/test/`. Per-voice tests: `test/voices/test_{va,pack1,pack2,plinky,plaits}.cc` (build lines in
+  their headers).
+- **CPU (estimates):** the Plaits engines cost 7–22 % of the 168 MHz budget at stock settings, 9–29 % worst,
+  ADDITIVE up to ~41 % (low note, TIMBRE and HARMONICS at 0); the cloud's CPU guard trims grains under load.
+  Selecting SPEECH runs its LPC init in the audio interrupt (may click once). Check with the profile build.
 
 ## 6. Decisions
 
@@ -288,7 +325,7 @@ python tools/qpsk_encode.py build/monsoon/monsoon.bin        # -> build/monsoon/
 3. WET jack: **RESONANCE CV**.
 4. Inputs: pre-filter by default, crossfade to post-VCA in the FREEZE layer.
 5. Sample rate: **48 kHz**.
-6. Voice select, LOAD, SAVE and envelope select: top buttons navigate, **FREEZE is OK** (envelope: on release).
+6. Voice select, LOAD, SAVE: top buttons navigate, **FREEZE is OK**. Envelope and AMOD: hold FREEZE, tap DISP / SAVE (each steps forward, applied at once).
 7. Effects: one granular send, the CLOUD, with MOOD as the one-knob character control (replaced the delay and
    reverb sends, 2026-12-18). Its tail is a cleaner, bigger version of the Clouds reverb.
 

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monsoon-LNX: user manual</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --ink: #1b1d22; --soft: #5b6170; --line: #d9dce3; --accent: #2f6fd6; --g: #2e9e5b; --y: #c99a12; --r: #cf3b3b; --bg2: #f4f6f9; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 24pt; margin: 0 0 2mm; letter-spacing: -0.5px; }
+  h2 { font-size: 14.5pt; margin: 9mm 0 2mm; padding-bottom: 1.2mm; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 1.5mm 0 2mm; }
+  .lede { color: var(--soft); font-size: 11pt; margin-bottom: 6mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm; font-size: 9.2pt; break-inside: auto; }
+  tr { break-inside: avoid; }
+  th { text-align: left; background: var(--bg2); font-weight: 600; }
+  th, td { border-bottom: 1px solid var(--line); padding: 1.3mm 2mm; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  .k { display: inline-block; padding: 0 1.6mm; border: 1px solid #9aa1ad; border-radius: 1.2mm; font-size: 8.6pt; font-weight: 600; background: #fff; white-space: nowrap; }
+  .tag { display: inline-block; padding: 0 1.6mm; border-radius: 1.2mm; font-size: 8.4pt; font-weight: 700; color: #fff; }
+  .tg { background: var(--g); } .ty { background: var(--y); } .tr { background: var(--r); } .tb { background: #444b57; }
+  .box { background: var(--bg2); border-left: 3px solid var(--accent); padding: 2mm 3mm; margin: 2.5mm 0 3mm; break-inside: avoid; }
+  .box b:first-child { color: var(--accent); }
+  .fig { margin: 2mm 0 3mm; break-inside: avoid; }
+  .fig svg { width: 100%; height: auto; display: block; }
+  .cap { color: var(--soft); font-size: 8.6pt; margin-top: 1mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .page { break-before: page; }
+  .voice { break-inside: avoid; margin-top: 4mm; }
+  .voice h3 { margin-bottom: 0.5mm; }
+  .voice .what { color: var(--soft); margin: 0 0 1mm; }
+  .small { font-size: 8.6pt; color: var(--soft); }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  h4 { font-size: 10pt; margin: 3mm 0 1mm; }
+  .layerpage { break-before: page; }
+  .layerpage.first { break-before: auto; }
+  .layer { display: grid; grid-template-columns: 84mm 1fr; gap: 5mm; align-items: start; }
+  .layer table { font-size: 8.8pt; }
+  .layer td:first-child { width: 22mm; }
+  .vlist { display: grid; grid-template-columns: 1fr 58mm; gap: 5mm; align-items: start; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 5mm; }
+  .card { break-inside: avoid; border: 1px solid var(--line); border-radius: 2mm; padding: 1.5mm 2.5mm 1mm; }
+  .card h4 { margin: 0.5mm 0 0.5mm; }
+  .card table { margin: 1mm 0 0.5mm; font-size: 8.4pt; }
+  .card td:first-child { width: 15mm; }
+  .vt td:nth-child(1) { width: 12mm; color: var(--r); }
+  .vt td:nth-child(2) { width: 17mm; color: var(--soft); font-weight: 400; }
+  .vt td:nth-child(3) { width: 33mm; font-weight: 600; white-space: normal; }
+  .vt td:nth-child(4) { width: 18mm; color: var(--soft); }
+  .combos { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: start; margin-top: 3mm; }
+  .combos .pnl { width: 52mm; margin: 0 auto; }
+  .combos table { font-size: 8.4pt; }
+  .ledrow { display: inline-flex; gap: 1.2mm; vertical-align: middle; }
+  .led { width: 3mm; height: 3mm; border-radius: 50%; border: 1px solid #999; display: inline-block; background: #fff; }
+  .led.g { background: var(--g); } .led.y { background: #e6c229; } .led.r { background: var(--r); }
+  .led.rg { background: linear-gradient(90deg, var(--r) 50%, var(--g) 50%); }
+</style>
+</head>
+<body>
+
+<h1>Monsoon-LNX</h1>
+<div class="lede">A stereo synth voice for the Monsoon (12HP Clouds). 32 voices (10 Monsoon voices and 22 Plaits engines), a shared filter, envelope, three-octave sub and colour noise, all sent into one granular CLOUD. User manual for the firmware of December 2026.</div>
+
+<h2>1. How the panel works</h2>
+<p>Every control has up to four jobs, one per <b>layer</b>. With no button held you <b>play</b>: the panel does what is printed on it, rewritten for a synth (TUNE is the cutoff, the faders are the envelope and the cloud, and so on). Hold a button and move a control to edit a hidden parameter:</p>
+<table>
+  <tr><th>Hold</th><th>Layer</th><th>LED bar while editing</th><th>What lives there</th></tr>
+  <tr><td>nothing</td><td>PLAY</td><td>(meters)</td><td>cutoff, resonance, attack, decay, cloud send, MOOD, sub, noise, glide, envelope depth</td></tr>
+  <tr><td><span class="k">DISP</span></td><td>DISP</td><td><span class="tag tg">green</span></td><td>cloud jitter, the envelope's character (curves, punch, AMOD amount), voice TIMBRE / COLOR, width, drive</td></tr>
+  <tr><td><span class="k">FREEZE</span></td><td>FREEZE</td><td><span class="tag ty">yellow</span></td><td>transpose, the cloud's grain size / density / feedback / scatter, filter type, VCA depth, inputs; + tap DISP = envelope, + tap SAVE = AMOD mode</td></tr>
+  <tr><td><span class="k">SAVE</span></td><td>VOICE <i>(new)</i></td><td><span class="tag tr">red</span></td><td>the selected voice's whole parameter set: TIMBRE, COLOR and P1–P7 (chapter 7)</td></tr>
+</table>
+<div class="box"><b>Two rules make this calm to use.</b><br>
+<b>Layers edit relatively.</b> Holding a button and moving a control moves the hidden parameter <i>by as much as you move the control</i>, from where it was. So a fader parked at the top can still turn a value down. A control has to move about 3 % before it edits, so a knob you only brush does nothing.<br>
+<b>PLAY controls pick up.</b> When you let go of a layer button, load a preset or change voice, a PLAY control takes over again only once you sweep it <i>through</i> its stored value. Nothing jumps.</div>
+<p>A layer only engages when you <i>move</i> something while holding the button. A plain tap is still a tap (voice select, trigger), and a long hold is still a menu (LOAD, SAVE). While FREEZE is held, taps on the two top buttons pick the envelope (DISP) and the AMOD mode (SAVE).</p>
+<p>Chapter 2 draws the panel once for each layer, with every control's job printed on it.</p>
+

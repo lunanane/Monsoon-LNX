@@ -16,6 +16,13 @@ TARGET         = monsoon
 PACKAGES       = monsoon \
 		monsoon/dsp \
 		monsoon/dsp/voices \
+		plaits \
+		plaits/dsp/chords \
+		plaits/dsp/engine \
+		plaits/dsp/engine2 \
+		plaits/dsp/fm \
+		plaits/dsp/physical_modelling \
+		plaits/dsp/speech \
 		clouds/drivers \
 		stmlib/dsp \
 		stmlib/utils \

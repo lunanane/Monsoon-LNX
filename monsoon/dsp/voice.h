@@ -27,12 +27,24 @@ namespace monsoon {
 const float kSampleRate = 48000.0f;
 const size_t kMaxBlockSize = 32;
 
+// The VOICE layer (hold SAVE + move a control) edits TIMBRE, COLOR and seven
+// more parameters of the selected voice. x[] is in panel order:
+//   x[0] TUNE   x[1] fader POSITION   x[2] fader DENSITY   x[3] fader SIZE
+//   x[4] fader TEXTURE   x[5] knob FBK   x[6] knob RVB
+// (TIMBRE sits on WET and COLOR on STER, as in the DISP layer.)
+// Each voice publishes kXxxDefaults[kNumVoiceExtras]: the values that give its
+// stock sound; selecting a voice loads them. Every x is 0..1; a voice may
+// ignore any of them (unused slots are listed as "-" in its header).
+const int kNumVoiceExtras = 7;
+
 struct VoiceParameters {
   float note;     // MIDI note number, fractional (60.0 = C4 = 261.63 Hz); glide is already applied
   float timbre;   // 0..1, the voice's first parameter (see each voice's header)
   float color;    // 0..1, the voice's second parameter
   float accent;   // 0..1, velocity-like; 0.5 = normal
   bool trigger;   // true for the block in which a new note starts
+  bool gate;      // true while the note is held (TRIG jack high, FREEZE jack HOLD, or 10 ms after a tap)
+  const float* x; // kNumVoiceExtras extra parameters, 0..1, never null
 };
 
 class Voice {

@@ -6,6 +6,7 @@
 
 #include "monsoon/dsp/voice.h"
 #include "monsoon/dsp/voices/pack1_tables.h"
+#include "monsoon/dsp/voices/voice_mods.h"
 
 namespace monsoon {
 namespace pack1 {
@@ -30,6 +31,32 @@ struct Smoother {
     return v;
   }
 };
+
+// Block-rate one-pole for the extra parameters: moves k of the way a block, snaps when within 1e-5
+// (so a control returned to 0 reaches exactly 0 and the voice's "off" paths are exact), snaps on the
+// first call. Begin() also gives a per-sample linear ramp from the last block's value (no zipper).
+struct Ramp {
+  float v;
+  bool fresh;
+  void Reset() { v = 0.0f; fresh = true; }
+  float Next(float target, float k) {
+    if (fresh) { v = target; fresh = false; return v; }
+    float d = target - v;
+    v = (d < 1e-5f && d > -1e-5f) ? target : v + k * d;
+    return v;
+  }
+  // Returns the value for sample 0; *step is added per sample (0 when settled).
+  float Begin(float target, float k, size_t size, float* step) {
+    float start = fresh ? target : v;
+    Next(target, k);
+    *step = (v - start) * (1.0f / float(size));
+    return start;
+  }
+};
+
+// Sum of the minBLEP residual of a unit step, averaged over the sub-sample offset: a train of steps of
+// height h at r steps a sample adds a DC of -kBlepResidualSum x h x r (the minimum-phase step lags).
+const float kBlepResidualSum = -3.2569f;
 
 // Residual of band-limited steps. Usage per block: Add(n, u, h) for every discontinuity of height h
 // that happened u (0..1) samples before the naive sample n; then Finish() adds the residual to the

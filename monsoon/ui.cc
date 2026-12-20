@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "monsoon/dsp/voices/bank.h"
+
 namespace monsoon {
 
 const uint32_t kLongPress = 1000;      // ms: LOAD / SAVE
@@ -10,16 +12,25 @@ const uint32_t kCalibrationHold = 2000;
 const uint32_t kMenuTimeout = 8000;
 const float kMoveThreshold = 0.03f;    // a control "moved" (layer engaged)
 const float kCatchWindow = 0.02f;
+// Preset CV (WET jack), in reading units (about 0.1 per volt).
+const float kPresetCvNone = 0.02f;     // below: nothing patched, saved without a CV
+const float kPresetCvWindow = 0.012f;  // recall: the nearest slot within this
+const float kPresetCvStill = 0.004f;   // the CV counts as still within this...
+const uint16_t kPresetCvStillTime = 2; // ...for this many ms
+const uint32_t kGlideTime = 8000;      // ms: recall morph of the voice controls
+const uint32_t kRecallShow = 500;
+static const int8_t kVoiceParams[5] = {
+  P_VOICE_1, P_VOICE_2, P_VOICE_3, P_VOICE_4, P_VOICE_5 };
 
 // What each control does in each layer. -1: nothing.
 static const int8_t kLayerMap[LAYER_LAST][CONTROL_LAST] = {
   // TUNE, POSITION, DENSITY, SIZE, TEXTURE, WET, STER, FBK, RVB
-  { P_CUTOFF, P_ATTACK, P_DECAY, P_CLOUD_SEND, P_CLOUD_MOOD,
+  { P_CUTOFF, P_ENVELOPE, P_VOICE_1, P_CLOUD_SEND, P_CLOUD_MOOD,
     P_SUB, P_NOISE, P_GLIDE, P_ENV_DEPTH },
-  { P_AMOD, P_ATTACK_CURVE, P_DECAY_CURVE, P_PUNCH, P_ASYM,
-    P_TIMBRE, P_COLOR, P_WIDTH, P_DRIVE },
-  { P_TRANSPOSE, P_CLOUD_SIZE, P_CLOUD_DENSITY, P_CLOUD_FEEDBACK, P_CLOUD_SCATTER,
-    P_FILTER_TYPE, P_VCA_DEPTH, P_INPUT_LEVEL, P_INPUT_ROUTE },
+  // DISP: settings
+  { P_JITTER, -1, -1, P_REVERB_HP, -1, P_ASYM, P_DRIVE_WIDTH, -1, -1 },
+  // FREEZE: resonance and the voice's parameters 2..5
+  { P_RESONANCE, -1, -1, -1, -1, P_VOICE_2, P_VOICE_3, P_VOICE_4, P_VOICE_5 },
 };
 
 static inline float Clamp01(float x) {
@@ -48,8 +59,13 @@ void Ui::Init(Settings* settings, CvReader* cv_reader, Engine* engine) {
     caught_[i] = true;
     active_[i] = false;
   }
-  reso_caught_ = true;
   last_moved_param_ = -1;
+  pcv_ref_ = c.preset_cv;
+  pcv_still_ = 0;
+  pcv_slot_ = -1;
+  for (int k = 0; k < 5; ++k) gliding_[k] = false;
+  glide_time_ = 0;
+  recall_show_ = 0;
   last_moved_time_ = 0;
   candidate_ = 0;
   slot_ = 0;
@@ -83,16 +99,88 @@ bool Ui::AnyControlMoved() const {
 
 void Ui::ParkAll() {
   for (int i = 0; i < CONTROL_LAST; ++i) caught_[i] = false;
-  reso_caught_ = false;
+}
+
+void Ui::StopGlide(int8_t id) {
+  for (int k = 0; k < 5; ++k) {
+    if (kVoiceParams[k] == id) gliding_[k] = false;
+  }
+}
+
+// A slot holds the voice and its five controls; only those are applied.
+// morph: the controls glide there over 8 s from where they are (a different
+// voice switches at once); otherwise they jump (LOAD).
+void Ui::RecallVoice(uint8_t slot, bool morph) {
+  const Patch& s = *settings_->mutable_preset(slot);
+  Patch* p = patch();
+  p->voice = s.voice;
+  for (int k = 0; k < 5; ++k) {
+    int8_t id = kVoiceParams[k];
+    if (morph) {
+      glide_from_[k] = p->p[id];
+      glide_to_[k] = s.p[id];
+      gliding_[k] = true;
+    } else {
+      p->p[id] = s.p[id];
+      gliding_[k] = false;
+    }
+  }
+  glide_time_ = 0;
+  caught_[CONTROL_DENSITY] = false;  // the fader picks the new value up
+  slot_ = slot;
+}
+
+void Ui::UpdatePresetCv() {
+  // The glide.
+  bool any = false;
+  for (int k = 0; k < 5; ++k) any = any || gliding_[k];
+  if (any) {
+    ++glide_time_;
+    float t = glide_time_ >= kGlideTime ? 1.0f
+        : static_cast<float>(glide_time_) / kGlideTime;
+    for (int k = 0; k < 5; ++k) {
+      if (!gliding_[k]) continue;
+      patch()->p[kVoiceParams[k]] = glide_from_[k] + (glide_to_[k] - glide_from_[k]) * t;
+      if (t >= 1.0f) gliding_[k] = false;
+    }
+  }
+  if (recall_show_) --recall_show_;
+
+  // Recall: once the CV holds still, the nearest slot within the window. A CV
+  // that stays on its slot does not reload it; leaving and coming back does.
+  float cv = cv_reader_->controls().preset_cv;
+  if (fabsf(cv - pcv_ref_) > kPresetCvStill) {
+    pcv_ref_ = cv;
+    pcv_still_ = 0;
+    return;
+  }
+  if (pcv_still_ < kPresetCvStillTime) {
+    if (++pcv_still_ < kPresetCvStillTime) return;
+  } else {
+    return;  // already evaluated at this CV
+  }
+  int8_t best = -1;
+  float best_d = kPresetCvWindow;
+  for (int i = 0; i < kNumPresets; ++i) {
+    float s = settings_->preset_cv(i);
+    if (!settings_->preset_used(i) || s == kNoPresetCv) continue;
+    float d = fabsf(cv - s);
+    if (d <= best_d) { best_d = d; best = i; }
+  }
+  if (best == pcv_slot_) return;
+  pcv_slot_ = best;
+  if (best >= 0 && mode_ != MODE_SAVE && mode_ != MODE_CALIBRATE) {
+    RecallVoice(best, true);
+    recall_show_ = kRecallShow;
+  }
 }
 
 void Ui::Poll() {
   ++tick_;
   switches_.Debounce();
   HandleButtons();
-  if (mode_ == MODE_CALIBRATE) {
-    UpdateCalibration();
-  } else {
+  if (mode_ != MODE_CALIBRATE) {
+    UpdatePresetCv();
     UpdateParameters();
   }
   if (mode_ == MODE_VOICE_SELECT || mode_ == MODE_LOAD || mode_ == MODE_SAVE) {
@@ -110,8 +198,9 @@ void Ui::HandleButtons() {
       press_time_[b] = 0;
       long_done_[b] = false;
       any_just_pressed = true;
-      if (b != BUTTON_SAVE) {
-        // DISP and FREEZE can become a layer: remember where the controls are.
+      // DISP, FREEZE and SAVE can become a layer: remember where the
+      // controls are (not while a layer is already being edited).
+      if (layer_ == LAYER_PLAY) {
         Snapshot();
         layer_used_ = false;
       }
@@ -128,13 +217,12 @@ void Ui::HandleButtons() {
     if (++both_time_ == kCalibrationHold && mode_ != MODE_CALIBRATE) {
       mode_ = MODE_CALIBRATE;
       cal_step_ = 0;
-      cal_min_ = 1e9f;
-      cal_max_ = -1e9f;
-      // Nothing is patched in SIZE / TEXTURE CV: their zero.
+      // Nothing is patched in SIZE / TEXTURE / WET CV: their zero.
       const Controls& c = cv_reader_->controls();
       Calibration* cal = settings_->mutable_calibration();
       cal->size_cv_offset -= c.size_cv;
       cal->texture_cv_offset -= c.texture_cv;
+      cal->preset_cv_offset -= c.preset_cv;
     }
   } else {
     both_time_ = 0;
@@ -205,8 +293,7 @@ void Ui::OnLongPress(uint8_t button) {
       break;
     case BUTTON_FREEZE:
       if (mode_ == MODE_PLAY && layer_ == LAYER_PLAY) {
-        mode_ = MODE_ENV_SELECT;
-        candidate_ = patch()->envelope;
+        mode_ = MODE_ENV_SELECT;  // shows the envelope while held
       }
       break;
   }
@@ -215,14 +302,19 @@ void Ui::OnLongPress(uint8_t button) {
 void Ui::OnTap(uint8_t button) {
   int8_t step = button == BUTTON_DISP ? -1 : 1;
   mode_time_ = 0;
-  if (pressed_[BUTTON_FREEZE] || mode_ == MODE_ENV_SELECT) {
-    // FREEZE held: envelope select, applied on release.
-    if (mode_ != MODE_ENV_SELECT) {
-      mode_ = MODE_ENV_SELECT;
-      candidate_ = patch()->envelope;
-    }
+  if (pressed_[BUTTON_FREEZE]) {
+    // FREEZE held: DISP steps the envelope, SAVE the AMOD mode. Both act at
+    // once, so the change can be heard; FREEZE's release saves.
     freeze_tapped_buttons_ = true;
-    candidate_ = (candidate_ + kNumEnvelopes + step) % kNumEnvelopes;
+    if (button == BUTTON_DISP) {
+      patch()->envelope = (patch()->envelope + 1) % kNumEnvelopes;
+      mode_ = MODE_ENV_SELECT;
+    } else {
+      uint8_t m = QuantizeParam(patch()->p[P_AMOD], kNumAmodModes);
+      m = (m + 1) % kNumAmodModes;
+      patch()->p[P_AMOD] = (m + 0.5f) / kNumAmodModes;
+      mode_ = MODE_AMOD_SELECT;
+    }
     return;
   }
   switch (mode_) {
@@ -252,8 +344,9 @@ void Ui::OnFreezeRelease() {
   }
   switch (mode_) {
     case MODE_ENV_SELECT:
-      if (candidate_ != patch()->envelope) {
-        patch()->envelope = candidate_;
+    case MODE_AMOD_SELECT:
+      // Already applied by the taps: store it.
+      if (freeze_tapped_buttons_) {
         save_pending_ = true;
         flash_time_ = 150;
         flash_red_ = false;
@@ -261,7 +354,11 @@ void Ui::OnFreezeRelease() {
       mode_ = MODE_PLAY;
       break;
     case MODE_VOICE_SELECT:
-      patch()->voice = candidate_;
+      if (candidate_ != patch()->voice) {
+        // A new voice starts from its own stock settings.
+        patch()->voice = candidate_;
+        LoadVoiceDefaults(patch(), candidate_);
+      }
       save_pending_ = true;
       flash_time_ = 150;
       flash_red_ = false;
@@ -269,10 +366,7 @@ void Ui::OnFreezeRelease() {
       break;
     case MODE_LOAD:
       if (settings_->preset_used(candidate_)) {
-        uint8_t flags = patch()->flags;
-        *patch() = *settings_->mutable_preset(candidate_);
-        patch()->flags = flags;
-        slot_ = candidate_;
+        RecallVoice(candidate_, false);
         ParkAll();
         save_pending_ = true;
         flash_time_ = 250;
@@ -283,6 +377,20 @@ void Ui::OnFreezeRelease() {
     case MODE_SAVE:
       *settings_->mutable_preset(candidate_) = *patch();
       settings_->mutable_preset(candidate_)->flags |= 1;
+      {
+        // The WET CV goes with the slot (none if nothing is patched); a CV
+        // belongs to one slot, so another slot at the same CV loses it.
+        float cv = cv_reader_->controls().preset_cv;
+        bool has_cv = fabsf(cv) >= kPresetCvNone;
+        for (int i = 0; i < kNumPresets; ++i) {
+          if (has_cv && i != candidate_
+              && fabsf(settings_->preset_cv(i) - cv) <= kPresetCvWindow) {
+            settings_->set_preset_cv(i, kNoPresetCv);
+          }
+        }
+        settings_->set_preset_cv(candidate_, has_cv ? cv : kNoPresetCv);
+        pcv_slot_ = has_cv ? candidate_ : -1;
+      }
       slot_ = candidate_;
       save_pending_ = true;
       flash_time_ = 400;
@@ -302,13 +410,6 @@ void Ui::OnFreezeRelease() {
             cal->pitch_scale = 24.0f / (c3 - cal_c1_);
             cal->pitch_offset = 12.0f - cal_c1_ * cal->pitch_scale;
           }
-          if (cal_max_ - cal_min_ > 0.15f) {
-            cal->reso_min = cal_min_;
-            cal->reso_max = cal_max_;
-            cal->reso_source = RESO_SOURCE_KNOB;
-          } else {
-            cal->reso_source = RESO_SOURCE_FREEZE_TUNE;
-          }
           save_pending_ = true;
           flash_time_ = 400;
           flash_red_ = false;
@@ -326,27 +427,26 @@ void Ui::OnFreezeRelease() {
 
 void Ui::UpdateParameters() {
   const Controls& c = cv_reader_->controls();
-  const Calibration& cal = settings_->calibration();
   Patch* p = patch();
-  bool reso_on_freeze = cal.reso_source == RESO_SOURCE_FREEZE_TUNE;
 
   for (int i = 0; i < CONTROL_LAST; ++i) {
     float v = c.value[i];
     int8_t id = kLayerMap[layer_][i];
-    if (layer_ == LAYER_FREEZE && i == CONTROL_TUNE && reso_on_freeze) {
-      id = P_RESONANCE;
-    }
-    if (layer_ != LAYER_PLAY) {
+    if (id < 0) {
+      // Nothing on this control in this layer.
+    } else if (layer_ != LAYER_PLAY) {
       // Relative: the parameter moves with the control from where it is.
       // Only controls that were really moved (past the threshold) edit, so
       // ADC noise on the others cannot drift their parameters.
       if (!active_[i] && fabsf(v - snapshot_[i]) > kMoveThreshold) {
         active_[i] = true;
         p->p[id] = Clamp01(p->p[id] + (v - snapshot_[i]));
+        StopGlide(id);
         last_moved_param_ = id;
         last_moved_time_ = tick_;
       } else if (active_[i]) {
         p->p[id] = Clamp01(p->p[id] + (v - last_[i]));
+        StopGlide(id);
         last_moved_param_ = id;
         last_moved_time_ = tick_;
       }
@@ -359,23 +459,12 @@ void Ui::UpdateParameters() {
         bool crossed = (v - target) * (last_[i] - target) <= 0.0f;
         if (fabsf(v - target) < kCatchWindow || crossed) caught_[i] = true;
       }
-      if (caught_[i]) target = v;
+      if (caught_[i]) {
+        target = v;
+        StopGlide(id);
+      }
     }
     last_[i] = v;
-  }
-
-  // Resonance from the IN LEVEL mod (WET CV jack), parked like the others.
-  if (!reso_on_freeze) {
-    float range = cal.reso_max - cal.reso_min;
-    float v = range > 0.01f ? Clamp01((c.reso_raw - cal.reso_min) / range) : 0.0f;
-    static float last_reso = 0.0f;
-    float& target = p->p[P_RESONANCE];
-    if (!reso_caught_) {
-      bool crossed = (v - target) * (last_reso - target) <= 0.0f;
-      if (fabsf(v - target) < kCatchWindow || crossed) reso_caught_ = true;
-    }
-    if (reso_caught_) target = v;
-    last_reso = v;
   }
 
   // The live copy for the audio interrupt: the separate SIZE / TEXTURE CV
@@ -386,12 +475,6 @@ void Ui::UpdateParameters() {
   live_ = live;
 }
 
-void Ui::UpdateCalibration() {
-  const Controls& c = cv_reader_->controls();
-  if (c.reso_raw < cal_min_) cal_min_ = c.reso_raw;
-  if (c.reso_raw > cal_max_) cal_max_ = c.reso_raw;
-}
-
 void Ui::DoEvents() {
   if (save_pending_) {
     save_pending_ = false;
@@ -399,13 +482,15 @@ void Ui::DoEvents() {
   }
 }
 
-// Index display: LED = index % 4, colour = index / 4 (green, yellow, red,
-// red/green alternating).
+// Index display: LED = index % 4, colour = (index / 4) % 4 (green, yellow,
+// red, red/green alternating). Indices 16..31 (the Plaits voices) show the
+// same pattern blinking.
 void Ui::ShowIndex(uint8_t index, bool on) {
   for (int i = 0; i < 4; ++i) leds_.set_status(i, 0, 0);
   if (!on) return;
+  if (index >= 16 && ((tick_ >> 8) & 1)) return;
   uint8_t led = index & 3;
-  uint8_t bank = index >> 2;
+  uint8_t bank = (index >> 2) & 3;
   uint8_t red = 0, green = 0;
   switch (bank) {
     case 0: green = 255; break;
@@ -445,25 +530,34 @@ void Ui::PaintLeds() {
       freeze_led = blink_fast;
       break;
     case MODE_ENV_SELECT:
-      ShowIndex(candidate_, true);
+      ShowIndex(patch()->envelope, true);
       freeze_led = true;
+      break;
+    case MODE_AMOD_SELECT:
+      // Same LED code as the envelopes; the FREEZE LED blinks to tell them apart.
+      ShowIndex(QuantizeParam(patch()->p[P_AMOD], kNumAmodModes), true);
+      freeze_led = blink_fast;
       break;
     case MODE_CALIBRATE:
       for (int i = 0; i < 4; ++i) leds_.set_status(i, 0, 0);
       leds_.set_status(cal_step_, blink_fast ? 255 : 0, blink_fast ? 255 : 0);
-      // LED 4 shows the IN LEVEL range learned so far (green once usable).
-      leds_.set_status(3, 0, cal_max_ - cal_min_ > 0.15f ? 255 : 0);
       freeze_led = blink_slow;
       break;
     default:
-      if (layer_ != LAYER_PLAY && last_moved_param_ >= 0
+      if (recall_show_ && layer_ == LAYER_PLAY) {
+        // A slot recalled by the preset CV.
+        ShowIndex(slot_, true);
+      } else if (layer_ != LAYER_PLAY && last_moved_param_ >= 0
           && tick_ - last_moved_time_ < 2000) {
-        // A bar of the value being edited: green (DISP) or yellow (FREEZE).
-        float v = live_.p[last_moved_param_] * 4.0f;
+        // The value being edited, in 12 steps over the four LEDs: each LED
+        // fills off -> green -> yellow -> red before the next one starts.
+        int steps = static_cast<int>(live_.p[last_moved_param_] * 12.0f + 0.5f);
         for (int i = 0; i < 4; ++i) {
-          float x = v - i;
-          uint8_t level = x >= 1.0f ? 255 : (x <= 0.0f ? 0 : static_cast<uint8_t>(x * 255.0f));
-          leds_.set_status(i, layer_ == LAYER_FREEZE ? level : 0, level);
+          int s = steps - 3 * i;
+          s = s < 0 ? 0 : (s > 3 ? 3 : s);
+          uint8_t red = s >= 2 ? 255 : 0;
+          uint8_t green = s == 1 || s == 2 ? 255 : 0;
+          leds_.set_status(i, red, green);
         }
         freeze_led = layer_ == LAYER_FREEZE;
       } else {

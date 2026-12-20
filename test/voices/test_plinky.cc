@@ -1,4 +1,8 @@
 // Host test of the Plinky voice and the Plinky LPG. Renders to build/test/plinky_*.wav and prints PASS / FAIL lines.
+// Build: g++ -O2 -std=c++14 -I. test/voices/test_plinky.cc stmlib/dsp/units.cc -o build/test/test_plinky.exe
+// Also: the stock sound with x = kPlinkyDefaults against a fingerprint of the previous (two-parameter) voice, and a
+// slow sweep of each extra x0..x6 at three notes and the three kinds (saws, pulse, wavetables): finite, peak < 1.6,
+// DC added by the sweep, clicks (largest sample step while the extra moves, against 4 s renders with it held).
 #include <math.h>
 #include <stdio.h>
 #include <vector>
@@ -31,6 +35,83 @@ static float Period(const std::vector<float>& x, float t_expected) {
   return (float)(best + d);
 }
 
+// ---- the stock sound (x = defaults) against the previous voice: fingerprint recorded from the HEAD version
+// (commit 8b65246) of plinky.h; exact sample-by-sample comparison: max difference 6e-8 (WIDTH 1 - 0.8f rounding).
+static void Fingerprint(Voice& v, const float* x, double* e, double* w) {
+  *e = 0; *w = 0;
+  const int notes[3] = {36, 60, 84};
+  for (int ni = 0; ni < 3; ++ni) for (int ti = 0; ti < 3; ++ti) for (int ci = 0; ci < 3; ++ci) {
+    v.Init();
+    VoiceParameters p; p.note = (float)notes[ni]; p.timbre = ti * 0.5f; p.color = ci * 0.5f;
+    p.accent = 0.5f; p.trigger = true; p.gate = true; p.x = x;
+    float l[32], r[32];
+    long k = 0;
+    for (int b = 0; b < 750; ++b) {
+      if (b == 400) { p.trigger = true; p.accent = 0.9f; }
+      v.Render(p, l, r, 32); p.trigger = false;
+      for (int i = 0; i < 32; ++i, ++k) { *e += (double)l[i] * l[i] + (double)r[i] * r[i]; *w += (double)(k % 97) * (l[i] - 0.5 * r[i]); }
+    }
+  }
+}
+
+// ---- slow sweep of one extra. ctx: the other extras (NAN = default). Retriggered every 0.5 s.
+static void RenderX(Voice& v, float note, float timbre, float color, const float* ctx, int k, float x_from, float x_to,
+                    int frames, std::vector<float>& L, std::vector<float>& R) {
+  float x[kNumVoiceExtras];
+  for (int i = 0; i < kNumVoiceExtras; ++i) x[i] = isnan(ctx[i]) ? kPlinkyDefaults[i] : ctx[i];
+  VoiceParameters p; p.note = note; p.timbre = timbre; p.color = color; p.accent = 0.5f; p.x = x;
+  L.assign(frames, 0.f); R.assign(frames, 0.f);
+  v.Init();
+  for (int pos = 0; pos + 32 <= frames; pos += 32) {
+    float u = (float)pos / (float)frames;
+    float tri = u < 0.5f ? 2.f * u : 2.f - 2.f * u;
+    x[k] = x_from + (x_to - x_from) * tri;
+    p.trigger = (pos % 24000) == 0; p.gate = (pos % 24000) < 12000;
+    v.Render(p, &L[pos], &R[pos], 32);
+  }
+}
+static double MaxStep(const std::vector<float>& L, const std::vector<float>& R, size_t from) {
+  double m = 0;
+  for (size_t i = from + 1; i < L.size(); ++i) m = fmax(m, fmax(fabs(L[i] - L[i - 1]), fabs(R[i] - R[i - 1])));
+  return m;
+}
+static double Dc(const std::vector<float>& L, const std::vector<float>& R) {
+  double a = 0, b = 0;
+  for (size_t i = 0; i < L.size(); ++i) { a += L[i]; b += R[i]; }
+  return fmax(fabs(a), fabs(b)) / L.size();
+}
+static void SweepX(int k, const char* xname, bool stepped, const float* ctx) {
+  static PlinkyVoice v;
+  const float notes[3] = {36, 60, 84};
+  const float timbres[3] = {0.0f, 0.2f, 0.7f};   // saws, pulse, wavetables
+  bool finite = true; double peak = 0, sdc = 0, dcmax = 0, ratio = 0;
+  std::vector<float> L, R, SL, SR;
+  for (int ti = 0; ti < 3; ++ti) for (int ni = 0; ni < 3; ++ni) {
+    RenderX(v, notes[ni], timbres[ti], 0.4f, ctx, k, 0.f, 1.f, 48000 * 4, L, R);
+    for (size_t i = 0; i < L.size(); ++i) {
+      if (!isfinite(L[i]) || !isfinite(R[i])) finite = false;
+      peak = fmax(peak, fmax(fabs(L[i]), fabs(R[i])));
+    }
+    double dc = Dc(L, R), dc_hold = 0, hold = 0;
+    dcmax = fmax(dcmax, dc);
+    for (int h = 0; h <= 4; ++h) {
+      RenderX(v, notes[ni], timbres[ti], 0.4f, ctx, k, h / 4.0f, h / 4.0f, 48000 * 4, SL, SR);
+      hold = fmax(hold, MaxStep(SL, SR, 2000));
+      dc_hold = fmax(dc_hold, Dc(SL, SR));
+    }
+    sdc = fmax(sdc, dc - dc_hold);
+    ratio = fmax(ratio, MaxStep(L, R, 2000) / (hold + 1e-3));
+    if (ni == 1) {
+      char path[100]; snprintf(path, sizeof path, "build/test/plinky_sweep_x%d_t%03d.wav", k, (int)(timbres[ti] * 100));
+      WriteWav(path, L, R);
+    }
+  }
+  const double lim = stepped ? 2.0 : 1.3;
+  printf("  x%d %s: peak %.3f, DC %.4f (added %.4f), click ratio %.2f (limit %.1f)\n", k, xname, peak, dcmax, sdc, ratio, lim);
+  char n[96]; snprintf(n, sizeof n, "voice: sweep x%d %s finite, peak < 1.6, no DC, no clicks", k, xname);
+  Check(finite && peak < 1.6 && sdc < 0.02 && ratio < lim, n);
+}
+
 int main() {
   const float fs = kSampleRate;
   const int notes[4] = { 36, 48, 60, 72 };
@@ -48,6 +129,7 @@ int main() {
         std::vector<float> L(N), R(N), M(N);
         VoiceParameters p;
         p.note = (float)notes[ni]; p.timbre = timbres[ti]; p.color = colors[ci]; p.accent = 0.5f; p.trigger = true;
+        p.gate = true; p.x = kPlinkyDefaults;
         bool finite = true;
         float peak = 0;
         for (int i = 0; i < N; i += 32) {
@@ -82,6 +164,7 @@ int main() {
   {
     PlinkyVoice v; v.Init();
     VoiceParameters p; p.note = 55; p.timbre = 0; p.color = 0.3f; p.accent = 0.5f; p.trigger = false;
+    p.gate = true; p.x = kPlinkyDefaults;
     bool ok = true; float pk = 0;
     std::vector<float> L(48000 * 4), R(48000 * 4);
     size_t pos = 0; int sizes[5] = { 32, 7, 1, 19, 32 }, si = 0;
@@ -132,6 +215,23 @@ int main() {
     }
     printf("LPG extreme peak %.3f\n", pk2);
     Check(ok2 && pk2 <= 1.01f, "lpg: res 1 / drive 1 / noise stable and bounded");
+  }
+  // ---- extras
+  {
+    PlinkyVoice v; double e, w;
+    Fingerprint(v, kPlinkyDefaults, &e, &w);
+    const double e0 = 140018.0518, w0 = -514862.6429;
+    printf("defaults fingerprint: energy rel. error %.2g, weighted-sum error %.3g\n", fabs(e - e0) / e0, fabs(w - w0));
+    Check(fabs(e - e0) <= 1e-6 * e0 && fabs(w - w0) <= 1e-4 * (fabs(w0) + 1000.0), "voice: defaults = previous voice");
+    const float D = NAN;
+    const char* nm[7] = {"INTERVAL", "LFO DEPTH", "LFO RATE", "WIDTH", "DRIFT", "PHASE RESET", "LFO WAVE"};
+    for (int k = 0; k < 7; ++k) {
+      float ctx[7] = {D, D, D, D, D, D, D};
+      if (k == 2 || k == 6) ctx[1] = 0.7f;        // rate / wave need depth
+      SweepX(k, nm[k], k == 0 || k == 5, ctx);
+    }
+    float ctx[7] = {D, 1.0f, 1.0f, D, D, D, D};   // full depth, fastest
+    SweepX(6, "LFO WAVE (depth 1, 5 Hz)", false, ctx);
   }
   printf(g_fail ? "SOME TESTS FAILED\n" : "ALL PASS\n");
   return g_fail ? 1 : 0;

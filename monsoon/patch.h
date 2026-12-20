@@ -1,7 +1,7 @@
 // Monsoon-LNX: the sound parameters (a preset is one Patch).
 //
 // Every continuous parameter is a float 0..1 in Patch::p[]; the engine maps it
-// to its unit. Discrete parameters (voice, envelope, AMOD, filter type) are
+// to its unit. Discrete parameters (voice, envelope, AMOD) are
 // separate bytes or quantized from their float.
 
 #ifndef MONSOON_PATCH_H_
@@ -12,37 +12,29 @@
 namespace monsoon {
 
 enum ParamId {
-  // PLAY layer (the panel as printed, see docs/DESIGN.md 3.1)
+  // PLAY layer
   P_CUTOFF,          // TUNE
-  P_RESONANCE,       // IN LEVEL (modded) / FREEZE + TUNE
-  P_ATTACK,          // fader POSITION
-  P_DECAY,           // fader DENSITY
+  P_RESONANCE,       // FREEZE + TUNE
+  P_ENVELOPE,        // fader POSITION: FINE of MicroBraids-LNX (MRPH morph / shape time T)
+  P_VOICE_1,         // fader DENSITY: the voice's first parameter
   P_CLOUD_SEND,      // fader SIZE: into the granular cloud
   P_CLOUD_MOOD,      // fader TEXTURE: the cloud's whole character
   P_SUB,             // WET
   P_NOISE,           // STER
   P_GLIDE,           // FBK
-  P_ENV_DEPTH,       // RVB, bipolar around 0.5
-  // DISP layer
-  P_AMOD,            // TUNE: AMOD mode (9 zones)
-  P_ATTACK_CURVE,    // POSITION: -64..+64 around 0.5
-  P_DECAY_CURVE,     // DENSITY
-  P_PUNCH,           // SIZE
-  P_ASYM,            // TEXTURE: AMOD amount
-  P_TIMBRE,          // WET
-  P_COLOR,           // STER
-  P_WIDTH,           // FBK: stereo width, 0.5 = as the voice is
-  P_DRIVE,           // RVB
-  // FREEZE layer
-  P_TRANSPOSE,       // TUNE: -24..+24 semitones around 0.5
-  P_CLOUD_SIZE,      // POSITION: grain size around MOOD's, 0.5 = as is
-  P_CLOUD_DENSITY,   // DENSITY: grain rate around MOOD's
-  P_CLOUD_FEEDBACK,  // SIZE: feedback around MOOD's; the top freezes
-  P_CLOUD_SCATTER,   // TEXTURE: spray / width / jitter around MOOD's
-  P_FILTER_TYPE,     // WET: LP24 / LP12 / BP / HP / LPG
-  P_VCA_DEPTH,       // STER: 0 = drone, 1 = fully enveloped
-  P_INPUT_LEVEL,     // FBK
-  P_INPUT_ROUTE,     // RVB: 0 = into the filter (enveloped) .. 1 = after the VCA
+  P_ENV_DEPTH,       // RVB: envelope -> cutoff, 0..+8 octaves (MicroBraids-LNX FLT)
+  // FREEZE layer: resonance (TUNE) and the voice's parameters 2..5
+  P_VOICE_2,         // WET
+  P_VOICE_3,         // STER
+  P_VOICE_4,         // FBK
+  P_VOICE_5,         // RVB
+  // DISP layer: settings
+  P_JITTER,          // TUNE: JITR, per-strike jitter (MicroBraids-LNX)
+  P_ASYM,            // WET: AMOD amount (0 = plain envelope)
+  P_DRIVE_WIDTH,     // STER: drive into the filter and stereo width together
+  P_REVERB_HP,       // SIZE: the cloud reverb's high-pass, off .. 50 Hz .. 800 Hz
+  // No control: FREEZE held + SAVE taps step it
+  P_AMOD,            // AMOD mode (9 zones)
   P_LAST
 };
 
@@ -56,7 +48,7 @@ enum FilterType {
 };
 
 const uint8_t kNumAmodModes = 9;   // braids::AsymMode
-const uint8_t kNumEnvelopes = 16;  // 0 = AD (two faders), 1..15 = braids shapes PNCH..GLTC
+const uint8_t kNumEnvelopes = 16;  // 0 = MRPH (the FINE morph), 1..15 = the shapes PNCH..GLTC
 const uint8_t kNumPresets = 16;
 
 struct Patch {
@@ -74,9 +66,10 @@ inline uint8_t QuantizeParam(float v, uint8_t n) {
 
 inline void InitPatch(Patch* patch) {
   static const float kDefaults[P_LAST] = {
-    0.6f, 0.2f, 0.05f, 0.4f, 0.3f, 0.43f, 0.0f, 0.0f, 0.0f, 0.65f,
-    0.0f, 0.5f, 0.75f, 0.0f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f,
-    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 1.0f, 0.5f, 0.0f,
+    0.6f, 0.2f, 0.25f, 0.5f, 0.3f, 0.43f, 0.0f, 0.0f, 0.0f, 0.25f,
+    0.5f, 0.5f, 0.5f, 0.5f,  // replaced by voice 0's defaults
+    0.0f, 0.0f, 0.0f, 0.0f,
+    0.0f,
   };
   for (int i = 0; i < P_LAST; ++i) patch->p[i] = kDefaults[i];
   patch->voice = 0;

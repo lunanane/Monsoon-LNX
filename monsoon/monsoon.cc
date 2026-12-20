@@ -52,6 +52,7 @@ void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
   in.note = c.note + 48.0f;  // 0 V = C3
   in.trigger = c.trigger | ui.ConsumeTrigger();
   in.hold = c.hold;
+  in.gate = c.gate;
   in.resonance = ui.resonance();
   engine.Process(ui.live_patch(), in,
                  reinterpret_cast<const clouds::ShortFrame*>(input),
